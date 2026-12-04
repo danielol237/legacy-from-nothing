@@ -42,4 +42,13 @@ public sealed class WorldClock
             throw new ArgumentOutOfRangeException(nameof(gameSeconds));
         return gameSeconds / GameSecondsPerRealSecond;
     }
+
+    /// <summary>Set clock to exact values (for save/load).</summary>
+    public void SetTime(double realTimeSeconds)
+    {
+        if (!double.IsFinite(realTimeSeconds) || realTimeSeconds < 0)
+            throw new ArgumentOutOfRangeException(nameof(realTimeSeconds));
+        RealTimeSeconds = realTimeSeconds;
+        LastDeltaGameSeconds = 0;
+    }
 }

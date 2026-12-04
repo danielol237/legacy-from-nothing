@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using Legacy.NpcSim.Core;
+using Legacy.NpcSim.Schedule;
 
 namespace Legacy.NpcSim.Persistence;
 
@@ -24,7 +26,7 @@ public sealed class LoadResult
 /// <summary>Version-aware JSON save/load with atomic writes and safe recovery.</summary>
 public static class SaveLoadService
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -139,12 +141,19 @@ public static class SaveLoadService
                 status = LoadStatus.UnsupportedVersion;
                 return null;
             }
+
+            // Migrate from version 1 if needed
+            if (doc.Version == 1)
+            {
+                doc = MigrateV1ToV2(doc);
+            }
+
             // null-safety
             doc.Npcs ??= new();
             doc.Regions ??= new();
 
             // validate NPCs
-            var seen = new System.Collections.Generic.HashSet<string>();
+            var seen = new HashSet<string>();
             foreach (var n in doc.Npcs)
             {
                 if (n is null) { status = LoadStatus.InvalidDocument; return null; }
@@ -153,7 +162,69 @@ public static class SaveLoadService
                 if (!seen.Add(n.Id)) { status = LoadStatus.InvalidDocument; return null; }
                 if (!Enum.IsDefined(typeof(Core.SimulationTier), n.Tier))
                 { status = LoadStatus.InvalidDocument; return null; }
+
+                // Validate need values
+                if (!float.IsFinite(n.Hunger) || n.Hunger < 0f || n.Hunger > 1f) { status = LoadStatus.InvalidDocument; return null; }
+                if (!float.IsFinite(n.Thirst) || n.Thirst < 0f || n.Thirst > 1f) { status = LoadStatus.InvalidDocument; return null; }
+                if (!float.IsFinite(n.Energy) || n.Energy < 0f || n.Energy > 1f) { status = LoadStatus.InvalidDocument; return null; }
+                if (!float.IsFinite(n.Hygiene) || n.Hygiene < 0f || n.Hygiene > 1f) { status = LoadStatus.InvalidDocument; return null; }
+                if (!float.IsFinite(n.Social) || n.Social < 0f || n.Social > 1f) { status = LoadStatus.InvalidDocument; return null; }
+                if (!float.IsFinite(n.Safety) || n.Safety < 0f || n.Safety > 1f) { status = LoadStatus.InvalidDocument; return null; }
+                if (!float.IsFinite(n.Purpose) || n.Purpose < 0f || n.Purpose > 1f) { status = LoadStatus.InvalidDocument; return null; }
+
+                // Validate decay rates
+                if (!float.IsFinite(n.HungerDecay) || n.HungerDecay < 0f) { status = LoadStatus.InvalidDocument; return null; }
+                if (!float.IsFinite(n.ThirstDecay) || n.ThirstDecay < 0f) { status = LoadStatus.InvalidDocument; return null; }
+                if (!float.IsFinite(n.EnergyDecay) || n.EnergyDecay < 0f) { status = LoadStatus.InvalidDocument; return null; }
+                if (!float.IsFinite(n.HygieneDecay) || n.HygieneDecay < 0f) { status = LoadStatus.InvalidDocument; return null; }
+                if (!float.IsFinite(n.SocialDecay) || n.SocialDecay < 0f) { status = LoadStatus.InvalidDocument; return null; }
+                if (!float.IsFinite(n.SafetyDecay) || n.SafetyDecay < 0f) { status = LoadStatus.InvalidDocument; return null; }
+                if (!float.IsFinite(n.PurposeDecay) || n.PurposeDecay < 0f) { status = LoadStatus.InvalidDocument; return null; }
+
+                // Validate thresholds
+                if (!float.IsFinite(n.CriticalThreshold) || n.CriticalThreshold < 0f || n.CriticalThreshold > 1f) { status = LoadStatus.InvalidDocument; return null; }
+                if (!float.IsFinite(n.ConcerningThreshold) || n.ConcerningThreshold < 0f || n.ConcerningThreshold > 1f) { status = LoadStatus.InvalidDocument; return null; }
+                if (n.CriticalThreshold > n.ConcerningThreshold) { status = LoadStatus.InvalidDocument; return null; }
+
+                // Validate interaction multipliers
+                if (!float.IsFinite(n.LowEnergyHungerThirstMultiplier) || n.LowEnergyHungerThirstMultiplier < 0f) { status = LoadStatus.InvalidDocument; return null; }
+                if (!float.IsFinite(n.LowEnergyThreshold) || n.LowEnergyThreshold < 0f || n.LowEnergyThreshold > 1f) { status = LoadStatus.InvalidDocument; return null; }
+                if (!float.IsFinite(n.CriticalSocialPurposeDecayPerHour) || n.CriticalSocialPurposeDecayPerHour < 0f) { status = LoadStatus.InvalidDocument; return null; }
+
+                // Validate schedule blocks
+                if (n.DailyRoutine is not null)
+                {
+                    foreach (var b in n.DailyRoutine)
+                    {
+                        if (b is null) { status = LoadStatus.InvalidDocument; return null; }
+                        if (!Enum.IsDefined(typeof(Schedule.ActivityType), b.Activity)) { status = LoadStatus.InvalidDocument; return null; }
+                        if (b.StartSecondOfDay < 0 || b.StartSecondOfDay >= 86400) { status = LoadStatus.InvalidDocument; return null; }
+                        if (b.EndSecondOfDay < 0 || b.EndSecondOfDay > 86400) { status = LoadStatus.InvalidDocument; return null; }
+                        if (b.StartSecondOfDay >= b.EndSecondOfDay) { status = LoadStatus.InvalidDocument; return null; }
+                    }
+                }
+
+                // Validate task stack
+                if (n.TaskStack is not null)
+                {
+                    foreach (var t in n.TaskStack)
+                    {
+                        if (!Enum.IsDefined(typeof(Schedule.ActivityType), t)) { status = LoadStatus.InvalidDocument; return null; }
+                    }
+                }
+
+                // Validate AI
+                if (n.CurrentPlan is not null)
+                {
+                    foreach (var a in n.CurrentPlan)
+                    {
+                        if (a is null || string.IsNullOrWhiteSpace(a.Name)) { status = LoadStatus.InvalidDocument; return null; }
+                        if (!float.IsFinite(a.Cost) || a.Cost < 0f) { status = LoadStatus.InvalidDocument; return null; }
+                    }
+                }
+                if (n.PlanIndex < 0 || (n.CurrentPlan is not null && n.PlanIndex > n.CurrentPlan.Count)) { status = LoadStatus.InvalidDocument; return null; }
             }
+
             status = LoadStatus.Success;
             return doc;
         }
@@ -167,5 +238,68 @@ public static class SaveLoadService
             status = LoadStatus.CorruptFile;
             return null;
         }
+    }
+
+    private static SaveDocument MigrateV1ToV2(SaveDocument v1)
+    {
+        var v2 = new SaveDocument
+        {
+            Version = 2,
+            GameTimeSeconds = v1.GameTimeSeconds,
+            RealTimeSeconds = v1.RealTimeSeconds,
+            Regions = v1.Regions ?? new(),
+            Npcs = new List<SavedNpc>()
+        };
+
+        foreach (var n in v1.Npcs ?? new())
+        {
+            if (n is null) continue;
+            var migrated = new SavedNpc
+            {
+                Id = n.Id,
+                GivenName = n.GivenName,
+                FamilyName = n.FamilyName,
+                Species = n.Species,
+                Height = n.Height,
+                Build = n.Build,
+                Palette = n.Palette,
+                Openness = n.Openness,
+                Conscientiousness = n.Conscientiousness,
+                Extraversion = n.Extraversion,
+                Agreeableness = n.Agreeableness,
+                Neuroticism = n.Neuroticism,
+                Tier = n.Tier,
+                // Stage 1 had only Hunger, Thirst, Energy - others default to 1
+                Hunger = n.Hunger,
+                Thirst = n.Thirst,
+                Energy = n.Energy,
+                Hygiene = 1f,
+                Social = 1f,
+                Safety = 1f,
+                Purpose = 1f,
+                // Default decay rates
+                HungerDecay = 0.08f,
+                ThirstDecay = 0.12f,
+                EnergyDecay = 0.06f,
+                HygieneDecay = 0.03f,
+                SocialDecay = 0.05f,
+                SafetyDecay = 0.02f,
+                PurposeDecay = 0.04f,
+                CriticalThreshold = 0.2f,
+                ConcerningThreshold = 0.4f,
+                // Configurable interaction multipliers (defaults)
+                LowEnergyHungerThirstMultiplier = 1.25f,
+                LowEnergyThreshold = 0.3f,
+                CriticalSocialPurposeDecayPerHour = 0.01f,
+                DailyRoutine = new List<SavedScheduleBlock>(),
+                TaskStack = new List<string>(),
+                CurrentPlan = new List<SavedPlanAction>(),
+                PlanIndex = 0,
+                PlanFailed = false
+            };
+            v2.Npcs.Add(migrated);
+        }
+
+        return v2;
     }
 }

@@ -14,7 +14,7 @@ public sealed class NpcRecord
     public Identity.NpcPersonality Personality { get; set; } = new();
     public Needs.NpcNeeds Needs { get; set; } = new();
     public Schedule.NpcSchedule Schedule { get; set; } = new();
-    public AI.AiComponent Ai { get; set; } = new();
+    public AI.AiComponent Ai { get; set; } = new AI.AiComponent();
     public SimulationTier Tier { get; set; } = SimulationTier.Full;
 
     public NpcRecord(Identity.NpcIdentity identity)

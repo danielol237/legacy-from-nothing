@@ -34,4 +34,25 @@ public sealed class NpcSchedule
         // push replacement; original remains underneath
         TaskStack.Push(replacement);
     }
+
+    // Clear all tasks (used on load)
+    public void ClearTasks()
+    {
+        TaskStack.Clear();
+    }
+
+    // Set task stack from saved list (bottom to top order)
+    public void SetTaskStack(IEnumerable<string> activities)
+    {
+        TaskStack.Clear();
+        var list = new List<ActivityType>();
+        foreach (var a in activities)
+        {
+            if (Enum.TryParse<ActivityType>(a, out var act))
+                list.Add(act);
+        }
+        // Stack is LIFO, so push in reverse to maintain bottom-to-top order
+        for (int i = list.Count - 1; i >= 0; i--)
+            TaskStack.Push(list[i]);
+    }
 }
