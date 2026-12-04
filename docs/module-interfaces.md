@@ -28,15 +28,17 @@
 
 `IEventBus` (Core) carries immutable event structs: `NeedChanged`, `MemoryAdded`, `RelationshipChanged`, `TierChanged`, `NpcDied`, `NpcAged`. Systems subscribe; no direct calls between modules.
 
-## Missing design decisions (to resolve before implementation)
+## Resolved decisions
 
-1. Memory capacity & forgetting policy per tier (FIFO vs. salience-based eviction).
-2. Emotional decay function and re-trigger thresholds.
-3. Semantic belief confidence model and contradiction resolution.
-4. Relationship graph storage (adjacency vs. edge list) for hundreds of NPCs.
-5. Tier transition hysteresis (avoid thrashing at boundaries).
-6. Ageing rate mapping (sim-time to life stages) and max lifespan.
-7. Succession/inheritance rules for death.
-8. Serialization format versioning strategy.
-9. Whether Appearance is data-only or references asset ids (Unity later).
-10. Concurrency: single-threaded tick vs. parallel per-system (determinism).
+All 17 decisions are resolved in `docs/decisions.md` (approved). Corrections applied per user mandate (memory importance, provenance preservation, relationship dimensions, offline time scale, gradual ageing, separation of relationship state vs memory, 500+ scale, Unity independence).
+
+## Remaining open questions
+
+See `docs/decisions.md` → "Remaining Unresolved Decisions". Summary:
+- Salience scoring weights and memory capacity numbers per tier/layer.
+- Rumour hop limit and trust decay constants.
+- Age curve parameters and life-stage thresholds.
+- Succession transfer rule set.
+- Event bus concurrency confirmation.
+- Save file chunking strategy for large worlds.
+- Lightweight NPC identity strategy (templates vs. unique).

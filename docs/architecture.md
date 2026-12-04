@@ -58,6 +58,10 @@ No module may read another's component internals; access via published interface
 - Core has zero Unity references. A thin `UnityBridge/` (future) maps components to GameObjects/MonoBehaviours and drives the tick from `Update`.
 - Data is serialized via plain DTOs (System.Text.Json) so save files are engine-independent.
 
+## Approved Decisions
+
+All 17 architectural decisions are recorded and approved in `docs/decisions.md`, including mandatory corrections (memory importance, provenance preservation, relationship dimensions, offline time scale, gradual ageing, relationship-state/memory separation, 500+ scale, Unity independence).
+
 ## Module Interfaces & Data Ownership
 
 See `docs/module-interfaces.md`. Summary:
