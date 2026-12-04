@@ -1,3 +1,8 @@
+using Legacy.NpcSim.Core;
+
 namespace Legacy.NpcSim.Schedule;
 
-public interface IScheduleStore { }
+public interface IScheduleStore
+{
+    NpcSchedule GetSchedule(NpcId npcId);
+}

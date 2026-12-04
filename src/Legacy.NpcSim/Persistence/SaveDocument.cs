@@ -28,4 +28,8 @@ public sealed class SavedNpc
     public float Agreeableness { get; set; }
     public float Neuroticism { get; set; }
     public int Tier { get; set; }
+    // Stage 2 needs (provisional persistence)
+    public float Hunger { get; set; } = 1f;
+    public float Thirst { get; set; } = 1f;
+    public float Energy { get; set; } = 1f;
 }

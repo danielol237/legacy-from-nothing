@@ -1,4 +1,8 @@
+using Legacy.NpcSim.Core;
+
 namespace Legacy.NpcSim.Needs;
 
-/// <summary>Placeholder contract for the Needs module (Stage 2+).</summary>
-public interface INeedsStore { }
+public interface INeedsStore
+{
+    NpcNeeds GetNeeds(NpcId npcId);
+}
