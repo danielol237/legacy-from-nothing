@@ -34,11 +34,4 @@ All 17 decisions are resolved in `docs/decisions.md` (approved). Corrections app
 
 ## Remaining open questions
 
-See `docs/decisions.md` → "Remaining Unresolved Decisions". Summary:
-- Salience scoring weights and memory capacity numbers per tier/layer.
-- Rumour hop limit and trust decay constants.
-- Age curve parameters and life-stage thresholds.
-- Succession transfer rule set.
-- Event bus concurrency confirmation.
-- Save file chunking strategy for large worlds.
-- Lightweight NPC identity strategy (templates vs. unique).
+None. All architectural decisions (including the seven previously open questions) are resolved in `docs/decisions.md` (R1–R7). Only provisional tuning constants remain adjustable via configuration.

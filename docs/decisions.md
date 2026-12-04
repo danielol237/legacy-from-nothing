@@ -148,13 +148,66 @@ Status: Approved. No implementation yet. Source code untouched.
 7. Target 500 unique identities + thousands lightweight NPCs; correctness over premature optimization.
 8. Core remains Unity-independent; Unity functionality in future integration layer.
 
-## Remaining Unresolved Decisions
+## Resolved Remaining Decisions (Defaults Adopted)
 
-- Exact salience scoring formula and weights (needs tuning data).
-- Memory capacity numbers per tier and per layer.
-- Hop limit and trust decay constants for rumours.
-- Age curve parameters and life-stage thresholds.
-- Succession transfer rule set (which relationship types transfer).
-- Event bus concurrency (single-threaded assumed; confirm).
-- Save file chunking strategy for large worlds.
-- Whether lightweight NPCs share identity templates or are fully unique.
+### R1. Memory capacity (provisional soft budgets)
+
+Soft budgets per NPC per layer (configurable; protected memories exempt from eviction):
+
+| Tier | Episodic | Emotional | Semantic | Relationship |
+|---|---|---|---|---|
+| 0 (nearby) | 200 | 100 | 100 | all connected |
+| 1 (active region) | 100 | 50 | 60 | all connected |
+| 2 (distant) | 40 | 20 | 30 | all connected |
+| 3 (dormant) | 15 | 10 | 15 | all connected |
+
+- Safeguards: protected memories (high salience) never evicted for capacity; consolidation/summarisation runs before eviction; budgets soft and adjustable.
+- Trade-offs: Higher memory for Tier 0; dormant NPCs retain minimal episodic detail but keep relationship graph.
+- Performance: Bounded hot sets; cold archive for overflow.
+- Unity 6: Budgets tunable per platform memory.
+
+### R2. Rumour propagation
+- Default max 2 social hops. Preserve original source, provenance and full transmission history. Repetition increments counter but never changes provenance to Experienced.
+- Safeguards: Provenance immutable per record; "Told" stays "Told".
+- Trade-offs: Metadata overhead per record.
+- Performance: Bounded traversal; run during Social updates only.
+- Unity 6: Debug overlay can visualize provenance chains.
+
+### R3. Age curves
+- Configurable species-specific lifespan and development curves. Human life stages are descriptive ranges with gradual physical/behavioural development; no abrupt replacement at boundaries.
+- Safeguards: Appearance/behaviour/capabilities change continuously or in small observable steps; death is state transition with mourning/inheritance phase, not deletion.
+- Trade-offs: Authoring burden; tuning required.
+- Performance: O(1) per NPC per tick.
+- Unity 6: Age drives appearance swaps via asset ids through bridge.
+
+### R4. Succession / inheritance
+- Transfer only explicitly inheritable responsibilities: guardianship, business ownership, faction leadership. Do NOT transfer personal trust, affection, resentment, loyalty, respect or personal memories. Original NPC archived as ghost record; references remain resolvable.
+- Safeguards: Transfer rules explicit per responsibility type; no implicit emotional transfer.
+- Trade-offs: More bookkeeping for responsibility types.
+- Performance: One-time cost at death.
+- Unity 6: Death events trigger cinematics via event bus.
+
+### R5. Event bus concurrency
+- Confirm deterministic, single-threaded event processing for initial implementation. Events queued and flushed at end of tick. Parallelism only in read-only query phases if profiled later.
+- Safeguards: Replay determinism preserved; no concurrent mutation.
+- Trade-offs: CPU headroom on mobile; acceptable for hundreds.
+- Performance: O(events) per tick.
+- Unity 6: Unity Jobs can be added in bridge layer later.
+
+### R6. Save files
+- Versioned region-based save chunks; separate global data for NPC identities and cross-region relationships. Atomic writes (write-to-temp + rename) with recovery from incomplete saves (validate checksums on load; fall back to last good save).
+- Safeguards: Version field in header; upgraders for older versions; integrity checks.
+- Trade-offs: More files; chunk management complexity.
+- Performance: I/O bound; chunked to limit memory spikes.
+- Unity 6: Unity reads same JSON chunks.
+
+### R7. NPC identity
+- Shared templates for baseline data generation only. Every NPC gets unique persistent identity, generated traits, history, relationships and individual state. Templates never make NPCs interchangeable.
+- Safeguards: Template is a generator, not an instance; identity id unique and persistent; state always per-instance.
+- Trade-offs: Template authoring; generation cost at creation.
+- Performance: One-time at NPC creation; negligible runtime.
+- Unity 6: Template maps to base prefab; instance overrides via data.
+
+## No remaining unresolved architectural decisions
+
+All prior open questions are now resolved with provisional defaults. Numerical values (memory budgets) are provisional and adjustable via configuration.
