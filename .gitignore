@@ -1,0 +1,16 @@
+# .NET / build artifacts
+bin/
+obj/
+*.user
+*.suo
+*.cache
+# Unity (if imported later)
+Library/
+Temp/
+Logs/
+UserSettings/
+# OS
+.DS_Store
+Thumbs.db
+# harness scratch
+.harness-scratch/
