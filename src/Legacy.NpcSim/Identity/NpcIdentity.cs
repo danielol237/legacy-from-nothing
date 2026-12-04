@@ -10,5 +10,9 @@ public sealed class NpcIdentity
     public string FamilyName { get; set; } = string.Empty;
     public string Species { get; set; } = "Human";
 
-    public NpcIdentity(Core.NpcId id) => Id = id;
+    public NpcIdentity(Core.NpcId id)
+    {
+        if (!id.IsValid) throw new ArgumentException("NPC id must be valid.", nameof(id));
+        Id = id;
+    }
 }
