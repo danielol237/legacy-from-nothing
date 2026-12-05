@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace Legacy.NpcSim.CausalHistory;
 
-public sealed class CausalGraph : ICausalGraph
+public sealed class CausalGraph : ICausalGraph, IEventProducer
 {
     private readonly Dictionary<EventId, HistoricalEvent> _events = new();
     private readonly Dictionary<EventId, List<CausalLink>> _outgoingLinks = new();
