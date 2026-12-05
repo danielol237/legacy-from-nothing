@@ -1,3 +1,5 @@
+using Legacy.NpcSim.Core;
+
 namespace Legacy.NpcSim.CausalHistory;
 
 /// <summary>Type of evidence linking to an event.</summary>

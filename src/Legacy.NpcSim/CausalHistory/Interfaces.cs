@@ -47,5 +47,11 @@ public readonly record struct EventQuery
     public EventCategory? Category { get; init; }
     public EventSignificance? MinSignificance { get; init; }
     public EntityReference? Entity { get; init; }
-    public int Limit { get; init; } = 100;
+    public int Limit { get; init; }
+
+    /// <summary>Default limit for callers that do not specify one.</summary>
+    public const int DefaultLimit = 100;
+
+    /// <summary>Effective limit, applying the default when unset or non-positive.</summary>
+    public int EffectiveLimit => Limit > 0 ? Limit : DefaultLimit;
 }

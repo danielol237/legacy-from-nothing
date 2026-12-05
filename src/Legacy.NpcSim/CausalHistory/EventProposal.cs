@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Legacy.NpcSim.CausalHistory;
@@ -27,7 +28,7 @@ public sealed class EventProposalResult
     public bool WasDuplicate { get; init; }
     public EventId? DuplicateOf { get; init; }
 
-    public static EventProposalResult Accepted(HistoricalEvent evt) => new() { Accepted = true, CommittedEvent = evt };
+    public static EventProposalResult AcceptedEvent(HistoricalEvent evt) => new() { Accepted = true, CommittedEvent = evt };
     public static EventProposalResult Rejected(ValidationResult v) => new() { Accepted = false, Validation = v };
     public static EventProposalResult Duplicate(EventId existing) => new() { Accepted = true, WasDuplicate = true, DuplicateOf = existing };
     public static EventProposalResult Conflict(EventId existing, string message) => new() { Accepted = false, Validation = ValidationResult.Invalid(message), DuplicateOf = existing };

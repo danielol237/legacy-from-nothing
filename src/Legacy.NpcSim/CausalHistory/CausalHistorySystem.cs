@@ -1,12 +1,18 @@
+using System;
 using Legacy.NpcSim.Core;
 
 namespace Legacy.NpcSim.CausalHistory;
 
-/// <summary>Central authority for historical events and causal graph.
-/// Runs at Order 40: after NeedSystem (10), ScheduleSystem (20), AiSystem (30).
-/// Collects proposals from event-producing systems, validates and commits events,
-/// then publishes HistoricalEventCommitted notifications.
-/// </summary>
+/// <summary>Detailed information about a dead-lettered proposal. Public surface; the mutable list stays private.</summary>
+public sealed class DeadLetterEntry
+{
+    public string Id { get; init; } = string.Empty;
+    public EventProposal Proposal { get; init; } = default!;
+    public int RetryCount { get; init; }
+    public string LastError { get; init; } = string.Empty;
+    public DateTimeOffset DeadLetteredAt { get; init; }
+}
+
 public sealed class CausalHistorySystem : IWorldSystem
 {
     public int Order => 40;
@@ -19,15 +25,6 @@ public sealed class CausalHistorySystem : IWorldSystem
     private readonly HashSet<string> _queuedProposals = new();
     private const int MaxRetries = 3;
     private readonly IEventBus? _eventBus;
-
-    private sealed class DeadLetterEntry
-    {
-        public string Id { get; init; } = string.Empty;
-        public EventProposal Proposal { get; init; } = default!;
-        public int RetryCount { get; init; }
-        public string LastError { get; init; } = string.Empty;
-        public DateTimeOffset DeadLetteredAt { get; init; }
-    }
 
     public ICausalGraph Graph => _graph;
     public IEventProducer Producer => _graph;

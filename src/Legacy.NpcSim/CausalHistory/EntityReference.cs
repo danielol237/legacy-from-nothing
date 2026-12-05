@@ -1,3 +1,5 @@
+using Legacy.NpcSim.Core;
+
 namespace Legacy.NpcSim.CausalHistory;
 
 /// <summary>Polymorphic reference to any world entity.</summary>

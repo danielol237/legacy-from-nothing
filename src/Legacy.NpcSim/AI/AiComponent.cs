@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Legacy.NpcSim;
 using Legacy.NpcSim.Core;
 using Legacy.NpcSim.Needs;
+using Legacy.NpcSim.Persistence;
 using Legacy.NpcSim.Schedule;
 
 namespace Legacy.NpcSim.AI;

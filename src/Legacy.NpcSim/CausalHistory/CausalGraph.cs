@@ -183,7 +183,7 @@ public sealed class CausalGraph : ICausalGraph
         _idempotencyPayloads[proposal.IdempotencyKey] = newPayload;
         _worldIdLocked = true;
 
-        return EventProposalResult.Accepted(newEvent);
+        return EventProposalResult.AcceptedEvent(newEvent);
     }
 
     public IReadOnlyList<EventProposalResult> ProposeBatch(IReadOnlyList<EventProposal> proposals)
@@ -351,7 +351,7 @@ public sealed class CausalGraph : ICausalGraph
 
         return filtered
             .OrderByDescending(e => e.GameTimeSeconds)
-            .Take(query.Limit)
+            .Take(query.EffectiveLimit)
             .ToImmutableList();
     }
 

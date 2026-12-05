@@ -21,7 +21,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: eec478758079ab26be38fedc514f5ade559f22ac
+          ref: ${{ github.sha }}
 
       - name: Setup .NET SDK 8.0
         uses: actions/setup-dotnet@v4

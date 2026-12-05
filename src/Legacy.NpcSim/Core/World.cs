@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Legacy.NpcSim.CausalHistory;
 
 namespace Legacy.NpcSim.Core;
 
