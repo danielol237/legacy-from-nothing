@@ -36,7 +36,6 @@ public interface ICausalGraph : IEventAuthority
 
 public interface IEventProducer
 {
-    void QueueProposal(EventProposal proposal);
     EventProposalResult Propose(EventProposal proposal);
 }
 
