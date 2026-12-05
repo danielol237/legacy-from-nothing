@@ -13,21 +13,36 @@ public sealed class CausalGraph : ICausalGraph
     private readonly List<EventId> _timeOrderedEvents = new();
     private long _nextSequence = 0;
     private readonly Guid _worldId;
+    private bool _worldIdLocked = false;
     private readonly Dictionary<string, EventId> _idempotencyKeys = new();
     private readonly Dictionary<string, string> _idempotencyPayloads = new();
 
     public CausalGraph(Guid worldId)
     {
+        if (worldId == Guid.Empty)
+            throw new ArgumentException("WorldId cannot be empty", nameof(worldId));
         _worldId = worldId;
     }
 
     public Guid WorldId => _worldId;
 
-    // For save/load: restore sequence counter and world id
+    // For save/load: restore sequence counter
     public void SetNextSequence(long nextSequence) => _nextSequence = nextSequence;
     public long GetNextSequence() => _nextSequence;
     public Guid GetWorldId() => _worldId;
-    public void RestoreWorldId(Guid worldId) => throw new InvalidOperationException("WorldId is immutable after construction");
+
+    // Controlled WorldId restoration during loading
+    public void RestoreWorldId(Guid worldId)
+    {
+        if (_worldIdLocked)
+            throw new InvalidOperationException("WorldId cannot be changed after events have been recorded");
+        if (worldId == Guid.Empty)
+            throw new ArgumentException("WorldId cannot be empty", nameof(worldId));
+        if (_worldId != worldId)
+            throw new InvalidOperationException($"WorldId mismatch: expected {_worldId}, got {worldId}");
+    }
+
+    public void LockWorldId() => _worldIdLocked = true;
 
     // For save/load: restore idempotency keys
     public IReadOnlyDictionary<string, EventId> IdempotencyKeys => _idempotencyKeys;
@@ -109,12 +124,11 @@ public sealed class CausalGraph : ICausalGraph
                 return EventProposalResult.Rejected(v);
         }
 
-        // Register idempotency key AND payload AFTER committing
+        // Register idempotency key AND payload AFTER successful commit
+        CommitEvent(historicalEvent);
         _idempotencyKeys[proposal.IdempotencyKey] = eventId;
         _idempotencyPayloads[proposal.IdempotencyKey] = GetProposalPayload(proposal);
-
-        // Commit to graph
-        CommitEvent(historicalEvent);
+        _worldIdLocked = true; // Lock after first event
 
         return EventProposalResult.Accepted(historicalEvent);
     }
@@ -416,7 +430,14 @@ public sealed class CausalGraph : ICausalGraph
 
     private string GetProposalPayload(EventProposal proposal)
     {
-        return $"{proposal.Significance}|{proposal.Category}|{proposal.GameTimeSeconds}|{proposal.Summary}|{proposal.DetailedAccount}";
+        var participants = string.Join(",", proposal.Participants.Select(p => $"{p.Entity.Type}:{p.Entity.Id}:{p.Role}:{p.WasConscious}"));
+        var causes = string.Join(",", proposal.Causes.Select(l => $"{l.TargetEventId}:{l.Type}:{l.Confidence}:{l.Reasoning}"));
+        var enablers = string.Join(",", proposal.Enablers.Select(l => $"{l.TargetEventId}:{l.Type}:{l.Confidence}:{l.Reasoning}"));
+        var motivations = string.Join(",", proposal.Motivations.Select(l => $"{l.TargetEventId}:{l.Type}:{l.Confidence}:{l.Reasoning}"));
+        var triggers = string.Join(",", proposal.Triggers.Select(l => $"{l.TargetEventId}:{l.Type}:{l.Confidence}:{l.Reasoning}"));
+        var stateChanges = string.Join(",", proposal.StateChanges.Select(s => $"{s.TargetSystem}:{s.PropertyPath}:{s.EntityId}:{s.PreviousValueJson}:{s.NewValueJson}:{s.IsReversible}"));
+
+        return $"{proposal.Significance}|{proposal.Category}|{proposal.GameTimeSeconds}|{proposal.Summary}|{proposal.DetailedAccount}|{participants}|{causes}|{enablers}|{motivations}|{triggers}|{stateChanges}";
     }
 
     private void CommitEvent(HistoricalEvent evt)

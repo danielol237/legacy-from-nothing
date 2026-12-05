@@ -132,11 +132,12 @@ public sealed class SaveLoadOrchestrator : ISaveLoad
         _world.Clock.SetTime(document.RealTimeSeconds);
 
         // Restore Stage 3A: World identity and sequence
-        if (document.WorldId != Guid.Empty)
+        // Note: WorldId must match the existing CausalHistory instance's WorldId
+        if (document.WorldId != Guid.Empty && _world.CausalHistory != null)
         {
             _world.CausalHistory.RestoreWorldId(document.WorldId);
         }
-        if (document.NextEventSequence > 0)
+        if (document.NextEventSequence > 0 && _world.CausalHistory != null)
         {
             _world.CausalHistory.RestoreNextSequence(document.NextEventSequence);
         }

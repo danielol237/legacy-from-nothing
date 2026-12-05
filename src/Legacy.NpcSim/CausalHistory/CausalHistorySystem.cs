@@ -15,8 +15,17 @@ public sealed class CausalHistorySystem : IWorldSystem
     private readonly CausalValidator _validator;
     private readonly List<EventProposal> _pendingProposals = new();
     private readonly Dictionary<string, int> _failureCounts = new();
+    private readonly List<DeadLetterEntry> _deadLetters = new();
     private const int MaxRetries = 3;
     private readonly IEventBus? _eventBus;
+
+    private sealed class DeadLetterEntry
+    {
+        public EventProposal Proposal { get; init; } = default!;
+        public int RetryCount { get; init; }
+        public string LastError { get; init; } = string.Empty;
+        public DateTimeOffset DeadLetteredAt { get; init; }
+    }
 
     public ICausalGraph Graph => _graph;
     public IEventProducer Producer => _graph;
@@ -32,6 +41,19 @@ public sealed class CausalHistorySystem : IWorldSystem
 
     public void RestoreWorldId(Guid worldId) => _graph.RestoreWorldId(worldId);
     public void RestoreNextSequence(long nextSequence) => _graph.SetNextSequence(nextSequence);
+
+    public IReadOnlyList<DeadLetterEntry> DeadLetters => _deadLetters;
+
+    public bool RetryDeadLetter(int index)
+    {
+        if (index < 0 || index >= _deadLetters.Count)
+            return false;
+        var entry = _deadLetters[index];
+        _deadLetters.RemoveAt(index);
+        _failureCounts[entry.Proposal.IdempotencyKey] = 0;
+        _pendingProposals.Add(entry.Proposal);
+        return true;
+    }
 
     public void Update(World world, double realDeltaSeconds)
     {
@@ -91,7 +113,14 @@ public sealed class CausalHistorySystem : IWorldSystem
 
                 if (count >= MaxRetries)
                 {
-                    // Max retries exceeded - move to dead letter (remove from queue but log)
+                    // Max retries exceeded - move to dead letter collection
+                    _deadLetters.Add(new DeadLetterEntry
+                    {
+                        Proposal = proposal,
+                        RetryCount = count,
+                        LastError = ex.Message,
+                        DeadLetteredAt = DateTimeOffset.UtcNow
+                    });
                     if (_eventBus != null)
                     {
                         _eventBus.Publish(new EventProposalRejected
@@ -100,7 +129,6 @@ public sealed class CausalHistorySystem : IWorldSystem
                             Reason = ValidationResult.Invalid($"Max retries ({MaxRetries}) exceeded: {ex.Message}")
                         });
                     }
-                    // Do not add to failed list - effectively dead-lettered
                 }
                 else
                 {

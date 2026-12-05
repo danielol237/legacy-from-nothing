@@ -15,10 +15,19 @@ public sealed class World
     public IReadOnlyList<NpcRecord> Npcs => _npcs;
 
     /// <summary>Stage 3A Causal History System (optional).</summary>
-    public CausalHistorySystem? CausalHistory { get; set; }
+    public CausalHistorySystem? CausalHistory { get; private set; }
 
     /// <summary>Test-only access to registered systems in execution order (internal).</summary>
     internal IReadOnlyList<IWorldSystem> SystemsForTest => _systems.Select(e => e.System).ToList();
+
+    public void RegisterCausalHistory(CausalHistorySystem system)
+    {
+        if (system == null) throw new ArgumentNullException(nameof(system));
+        if (CausalHistory != null)
+            throw new InvalidOperationException("CausalHistory already registered");
+        CausalHistory = system;
+        RegisterSystem(system);
+    }
 
     private sealed class SystemEntry
     {
