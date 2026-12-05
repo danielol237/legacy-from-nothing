@@ -14,11 +14,14 @@ public sealed class CausalHistorySystem : IWorldSystem
     private readonly CausalGraph _graph;
     private readonly CausalValidator _validator;
     private readonly List<EventProposal> _pendingProposals = new();
+    private readonly Dictionary<string, int> _failureCounts = new();
+    private const int MaxRetries = 3;
     private readonly IEventBus? _eventBus;
-    private int _processingIndex = 0;
 
     public ICausalGraph Graph => _graph;
     public IEventProducer Producer => _graph;
+    public Guid WorldId => _graph.WorldId;
+    public long NextSequence => _graph.GetNextSequence();
 
     public CausalHistorySystem(Guid worldId, IEventBus? eventBus = null)
     {
@@ -26,6 +29,9 @@ public sealed class CausalHistorySystem : IWorldSystem
         _validator = new CausalValidator(_graph);
         _eventBus = eventBus;
     }
+
+    public void RestoreWorldId(Guid worldId) => _graph.RestoreWorldId(worldId);
+    public void RestoreNextSequence(long nextSequence) => _graph.SetNextSequence(nextSequence);
 
     public void Update(World world, double realDeltaSeconds)
     {
@@ -50,6 +56,8 @@ public sealed class CausalHistorySystem : IWorldSystem
                 var result = _graph.Propose(proposal);
                 if (result.Accepted && result.CommittedEvent != null)
                 {
+                    // Success - clear failure count
+                    _failureCounts.Remove(proposal.IdempotencyKey);
                     if (_eventBus != null)
                     {
                         _eventBus.Publish(new HistoricalEventCommitted
@@ -63,6 +71,8 @@ public sealed class CausalHistorySystem : IWorldSystem
                 }
                 else if (!result.Accepted)
                 {
+                    // Rejected - do not retry
+                    _failureCounts.Remove(proposal.IdempotencyKey);
                     if (_eventBus != null)
                     {
                         _eventBus.Publish(new EventProposalRejected
@@ -75,15 +85,35 @@ public sealed class CausalHistorySystem : IWorldSystem
             }
             catch (Exception ex)
             {
-                // Preserve failed proposal for retry, continue with others
-                failed.Add(proposal);
-                if (_eventBus != null)
+                // Increment failure count
+                _failureCounts[proposal.IdempotencyKey] = _failureCounts.GetValueOrDefault(proposal.IdempotencyKey) + 1;
+                var count = _failureCounts[proposal.IdempotencyKey];
+
+                if (count >= MaxRetries)
                 {
-                    _eventBus.Publish(new EventProposalRejected
+                    // Max retries exceeded - move to dead letter (remove from queue but log)
+                    if (_eventBus != null)
                     {
-                        IdempotencyKey = proposal.IdempotencyKey,
-                        Reason = ValidationResult.Invalid($"Exception during processing: {ex.Message}")
-                    });
+                        _eventBus.Publish(new EventProposalRejected
+                        {
+                            IdempotencyKey = proposal.IdempotencyKey,
+                            Reason = ValidationResult.Invalid($"Max retries ({MaxRetries}) exceeded: {ex.Message}")
+                        });
+                    }
+                    // Do not add to failed list - effectively dead-lettered
+                }
+                else
+                {
+                    // Preserve for retry
+                    failed.Add(proposal);
+                    if (_eventBus != null)
+                    {
+                        _eventBus.Publish(new EventProposalRejected
+                        {
+                            IdempotencyKey = proposal.IdempotencyKey,
+                            Reason = ValidationResult.Invalid($"Attempt {count}/{MaxRetries} failed: {ex.Message}")
+                        });
+                    }
                 }
             }
             i++;

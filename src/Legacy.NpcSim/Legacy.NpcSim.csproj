@@ -8,6 +8,9 @@
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Legacy.NpcSim.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- No external dependencies yet; keep core dependency-free. -->
   </ItemGroup>
 </Project>

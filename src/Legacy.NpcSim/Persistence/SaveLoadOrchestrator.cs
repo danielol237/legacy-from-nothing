@@ -25,7 +25,10 @@ public sealed class SaveLoadOrchestrator : ISaveLoad
             GameTimeSeconds = _world.Clock.GameTimeSeconds,
             RealTimeSeconds = _world.Clock.RealTimeSeconds,
             Npcs = new List<SavedNpc>(),
-            Regions = new List<string>() // placeholder for future region system
+            Regions = new List<string>(), // placeholder for future region system
+            // Stage 3A: World identity and sequence
+            WorldId = _world.CausalHistory.WorldId,
+            NextEventSequence = _world.CausalHistory.NextSequence
         };
 
         foreach (var npc in _world.Npcs)
@@ -127,6 +130,16 @@ public sealed class SaveLoadOrchestrator : ISaveLoad
 
         // Restore clock
         _world.Clock.SetTime(document.RealTimeSeconds);
+
+        // Restore Stage 3A: World identity and sequence
+        if (document.WorldId != Guid.Empty)
+        {
+            _world.CausalHistory.RestoreWorldId(document.WorldId);
+        }
+        if (document.NextEventSequence > 0)
+        {
+            _world.CausalHistory.RestoreNextSequence(document.NextEventSequence);
+        }
 
         // Clear existing NPCs and restore
         // In a real implementation we'd match by ID and update, but for Stage 2 we replace

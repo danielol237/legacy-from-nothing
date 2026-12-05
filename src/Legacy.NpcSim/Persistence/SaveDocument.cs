@@ -6,11 +6,15 @@ namespace Legacy.NpcSim.Persistence;
 /// <summary>Top-level save document. Versioned for migration.</summary>
 public sealed class SaveDocument
 {
-    public int Version { get; set; } = 2; // Incremented for Stage 2
+    public int Version { get; set; } = 3; // Incremented for Stage 3A
     public double GameTimeSeconds { get; set; }
     public double RealTimeSeconds { get; set; }
     public List<SavedNpc> Npcs { get; set; } = new();
     public List<string> Regions { get; set; } = new();
+
+    // Stage 3A: World identity and sequence persistence
+    public Guid WorldId { get; set; } = Guid.Empty;
+    public long NextEventSequence { get; set; } = 0;
 }
 
 public sealed class SavedNpc

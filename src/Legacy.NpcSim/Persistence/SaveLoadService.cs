@@ -26,7 +26,7 @@ public sealed class LoadResult
 /// <summary>Version-aware JSON save/load with atomic writes and safe recovery.</summary>
 public static class SaveLoadService
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -146,6 +146,12 @@ public static class SaveLoadService
             if (doc.Version == 1)
             {
                 doc = MigrateV1ToV2(doc);
+            }
+
+            // Migrate from version 2 if needed
+            if (doc.Version == 2)
+            {
+                doc = MigrateV2ToV3(doc);
             }
 
             // null-safety
@@ -301,5 +307,22 @@ public static class SaveLoadService
         }
 
         return v2;
+    }
+
+    private static SaveDocument MigrateV2ToV3(SaveDocument v2)
+    {
+        var v3 = new SaveDocument
+        {
+            Version = 3,
+            GameTimeSeconds = v2.GameTimeSeconds,
+            RealTimeSeconds = v2.RealTimeSeconds,
+            Regions = v2.Regions ?? new(),
+            Npcs = v2.Npcs ?? new(),
+            // New fields: generate new WorldId if missing, sequence starts at 0
+            WorldId = Guid.NewGuid(),
+            NextEventSequence = 0
+        };
+
+        return v3;
     }
 }

@@ -11,6 +11,9 @@ public sealed class EventProposal
     public double GameTimeSeconds { get; init; }
     public IReadOnlyList<EventParticipant> Participants { get; init; } = Array.Empty<EventParticipant>();
     public IReadOnlyList<CausalLink> Causes { get; init; } = Array.Empty<CausalLink>();
+    public IReadOnlyList<CausalLink> Enablers { get; init; } = Array.Empty<CausalLink>();
+    public IReadOnlyList<CausalLink> Motivations { get; init; } = Array.Empty<CausalLink>();
+    public IReadOnlyList<CausalLink> Triggers { get; init; } = Array.Empty<CausalLink>();
     public IReadOnlyList<StateChange> StateChanges { get; init; } = Array.Empty<StateChange>();
     public string Summary { get; init; } = string.Empty;
     public string? DetailedAccount { get; init; }
@@ -27,4 +30,5 @@ public sealed class EventProposalResult
     public static EventProposalResult Accepted(HistoricalEvent evt) => new() { Accepted = true, CommittedEvent = evt };
     public static EventProposalResult Rejected(ValidationResult v) => new() { Accepted = false, Validation = v };
     public static EventProposalResult Duplicate(EventId existing) => new() { Accepted = true, WasDuplicate = true, DuplicateOf = existing };
+    public static EventProposalResult Conflict(EventId existing, string message) => new() { Accepted = false, Validation = ValidationResult.Invalid(message), DuplicateOf = existing };
 }

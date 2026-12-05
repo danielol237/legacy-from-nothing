@@ -14,6 +14,9 @@ public sealed class World
     public WorldClock Clock { get; } = new();
     public IReadOnlyList<NpcRecord> Npcs => _npcs;
 
+    /// <summary>Stage 3A Causal History System (optional).</summary>
+    public CausalHistorySystem? CausalHistory { get; set; }
+
     /// <summary>Test-only access to registered systems in execution order (internal).</summary>
     internal IReadOnlyList<IWorldSystem> SystemsForTest => _systems.Select(e => e.System).ToList();
 

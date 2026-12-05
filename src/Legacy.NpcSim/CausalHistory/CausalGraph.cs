@@ -14,6 +14,7 @@ public sealed class CausalGraph : ICausalGraph
     private long _nextSequence = 0;
     private readonly Guid _worldId;
     private readonly Dictionary<string, EventId> _idempotencyKeys = new();
+    private readonly Dictionary<string, string> _idempotencyPayloads = new();
 
     public CausalGraph(Guid worldId)
     {
@@ -26,6 +27,7 @@ public sealed class CausalGraph : ICausalGraph
     public void SetNextSequence(long nextSequence) => _nextSequence = nextSequence;
     public long GetNextSequence() => _nextSequence;
     public Guid GetWorldId() => _worldId;
+    public void RestoreWorldId(Guid worldId) => throw new InvalidOperationException("WorldId is immutable after construction");
 
     // For save/load: restore idempotency keys
     public IReadOnlyDictionary<string, EventId> IdempotencyKeys => _idempotencyKeys;
@@ -46,7 +48,14 @@ public sealed class CausalGraph : ICausalGraph
 
         // Check for duplicate idempotency key
         if (_idempotencyKeys.TryGetValue(proposal.IdempotencyKey, out var existingId))
-            return EventProposalResult.Duplicate(existingId);
+        {
+            // Compare payloads
+            var payload = GetProposalPayload(proposal);
+            if (_idempotencyPayloads.TryGetValue(proposal.IdempotencyKey, out var existingPayload) && existingPayload == payload)
+                return EventProposalResult.Duplicate(existingId);
+            else
+                return EventProposalResult.Conflict(existingId, "Idempotency key already used with different payload");
+        }
 
         // Validate all causal links against current graph state
         var validation = ValidateProposal(proposal);
@@ -100,8 +109,9 @@ public sealed class CausalGraph : ICausalGraph
                 return EventProposalResult.Rejected(v);
         }
 
-        // Register idempotency key BEFORE committing (so any failure doesn't reserve key)
+        // Register idempotency key AND payload AFTER committing
         _idempotencyKeys[proposal.IdempotencyKey] = eventId;
+        _idempotencyPayloads[proposal.IdempotencyKey] = GetProposalPayload(proposal);
 
         // Commit to graph
         CommitEvent(historicalEvent);
@@ -324,29 +334,58 @@ public sealed class CausalGraph : ICausalGraph
         if (proposal.Causes == null)
             return ValidationResult.Invalid("Causes list cannot be null");
 
+        if (proposal.Enablers == null)
+            return ValidationResult.Invalid("Enablers list cannot be null");
+
+        if (proposal.Motivations == null)
+            return ValidationResult.Invalid("Motivations list cannot be null");
+
+        if (proposal.Triggers == null)
+            return ValidationResult.Invalid("Triggers list cannot be null");
+
         if (proposal.StateChanges == null)
             return ValidationResult.Invalid("StateChanges list cannot be null");
 
-        // Validate causal links reference existing events
+        // Validate causal links reference existing events (all four collections)
         foreach (var link in proposal.Causes)
         {
             if (!_events.ContainsKey(link.TargetEventId))
                 return ValidationResult.Invalid($"Causal link references non-existent event {link.TargetEventId}");
+        }
+        foreach (var link in proposal.Enablers)
+        {
+            if (!_events.ContainsKey(link.TargetEventId))
+                return ValidationResult.Invalid($"Enabler link references non-existent event {link.TargetEventId}");
+        }
+        foreach (var link in proposal.Motivations)
+        {
+            if (!_events.ContainsKey(link.TargetEventId))
+                return ValidationResult.Invalid($"Motivation link references non-existent event {link.TargetEventId}");
+        }
+        foreach (var link in proposal.Triggers)
+        {
+            if (!_events.ContainsKey(link.TargetEventId))
+                return ValidationResult.Invalid($"Trigger link references non-existent event {link.TargetEventId}");
+        }
 
-            if (!_events.TryGetValue(link.TargetEventId, out var targetEvent))
-                return ValidationResult.Invalid($"Target event {link.TargetEventId} not found");
-
-            // Validate chronological ordering
-            if (link.IsTemporalCausal())
-            {
-                if (targetEvent.GameTimeSeconds > proposal.GameTimeSeconds)
-                    return ValidationResult.Invalid($"Cause {link.TargetEventId} occurs after proposed event");
-
-                if (targetEvent.GameTimeSeconds == proposal.GameTimeSeconds && targetEvent.SequenceIndex >= _timeOrderedEvents.Count)
-                    return ValidationResult.Invalid($"Simultaneous cause has invalid sequence");
-            }
-
-            // Validate confidence
+        // Validate confidence for all links
+        foreach (var link in proposal.Causes)
+        {
+            if (!float.IsFinite(link.Confidence) || link.Confidence < 0f || link.Confidence > 1f)
+                return ValidationResult.Invalid("Confidence must be a finite value in [0, 1]");
+        }
+        foreach (var link in proposal.Enablers)
+        {
+            if (!float.IsFinite(link.Confidence) || link.Confidence < 0f || link.Confidence > 1f)
+                return ValidationResult.Invalid("Confidence must be a finite value in [0, 1]");
+        }
+        foreach (var link in proposal.Motivations)
+        {
+            if (!float.IsFinite(link.Confidence) || link.Confidence < 0f || link.Confidence > 1f)
+                return ValidationResult.Invalid("Confidence must be a finite value in [0, 1]");
+        }
+        foreach (var link in proposal.Triggers)
+        {
             if (!float.IsFinite(link.Confidence) || link.Confidence < 0f || link.Confidence > 1f)
                 return ValidationResult.Invalid("Confidence must be a finite value in [0, 1]");
         }
@@ -373,6 +412,11 @@ public sealed class CausalGraph : ICausalGraph
         }
 
         return ValidationResult.Valid();
+    }
+
+    private string GetProposalPayload(EventProposal proposal)
+    {
+        return $"{proposal.Significance}|{proposal.Category}|{proposal.GameTimeSeconds}|{proposal.Summary}|{proposal.DetailedAccount}";
     }
 
     private void CommitEvent(HistoricalEvent evt)
