@@ -92,7 +92,7 @@ public static class SaveLoadService
             return new LoadResult { Status = LoadStatus.MissingFile };
         }
 
-        var result = TryReadDocument(path, out var st);
+        var result = TryReadDocument(path, out var st, allowMigrationPersist: true);
         if (result is not null)
         {
             status = LoadStatus.Success;
@@ -124,9 +124,10 @@ public static class SaveLoadService
         return new LoadResult { Status = status };
     }
 
-    private static SaveDocument? TryReadDocument(string path, out LoadStatus status)
+    private static SaveDocument? TryReadDocument(string path, out LoadStatus status, bool allowMigrationPersist = false)
     {
         status = LoadStatus.CorruptFile;
+        var migrated = false;
         try
         {
             var json = File.ReadAllText(path);
@@ -146,28 +147,14 @@ public static class SaveLoadService
             if (doc.Version == 1)
             {
                 doc = MigrateV1ToV2(doc);
+                migrated = true;
             }
 
             // Migrate from version 2 if needed
             if (doc.Version == 2)
             {
                 doc = MigrateV2ToV3(doc);
-            }
-
-            // Persist migrated document back to disk to stabilize identity
-            if (doc.Version == 3 && doc.WorldId != Guid.Empty)
-            {
-                try
-                {
-                    var dir = Path.GetDirectoryName(path);
-                    if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                    var json = JsonSerializer.Serialize(doc, Options);
-                    File.WriteAllText(path, json);
-                }
-                catch
-                {
-                    // Best effort - if persistence fails, migration still returns valid doc
-                }
+                migrated = true;
             }
 
             // null-safety
@@ -248,6 +235,15 @@ public static class SaveLoadService
             }
 
             status = LoadStatus.Success;
+
+            // Persist a migrated document atomically so repeated loads of the same
+            // original file yield a stable WorldId. Only the primary load path may
+            // write; backup/temp recovery paths must never mutate files.
+            if (allowMigrationPersist && migrated && doc.WorldId != Guid.Empty)
+            {
+                PersistMigratedAtomically(path, doc);
+            }
+
             return doc;
         }
         catch (JsonException)
@@ -323,6 +319,31 @@ public static class SaveLoadService
         }
 
         return v2;
+    }
+
+    /// <summary>
+    /// Atomically persists a migrated save. The original file is only replaced after
+    /// the new content is fully written to a temporary file, so an interrupted or
+    /// failed write can never corrupt or destroy the original save.
+    /// </summary>
+    private static void PersistMigratedAtomically(string path, SaveDocument doc)
+    {
+        var tmp = path + ".migrate.tmp";
+        try
+        {
+            var json = JsonSerializer.Serialize(doc, Options);
+            File.WriteAllText(tmp, json);
+
+            if (File.Exists(path))
+                File.Replace(tmp, path, path + ".bak", ignoreMetadataErrors: true);
+            else
+                File.Move(tmp, path);
+        }
+        catch
+        {
+            // Best effort: migration still returns a valid in-memory document.
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { /* ignore */ }
+        }
     }
 
     private static SaveDocument MigrateV2ToV3(SaveDocument v2)

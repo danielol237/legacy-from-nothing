@@ -160,7 +160,15 @@ public sealed class CausalGraph : ICausalGraph
         foreach (var link in newEvent.Triggers)
             AddLink(newIncomingLinks, link.TargetEventId, new CausalLink { TargetEventId = newEventId, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
 
-        // Publish all state atomically (only ordinary exceptions before this point)
+        // Publish all state atomically. Every ordinary failure (null checks, finite
+        // checks, enum checks, reference checks, confidence checks, cycle checks,
+        // allocation of the event and of the temporary adjacency maps) has already
+        // happened above, so this block cannot fail from ordinary exceptions.
+        //
+        // Catastrophic limitation: an unrecoverable out-of-memory condition during
+        // the assignments below (for example while copying the temporary maps back)
+        // can still leave the graph partially published. This cannot reasonably be
+        // rolled back and is accepted for Stage 3A.
         _events[newEventId] = newEvent;
         _timeOrderedEvents.Add(newEventId);
         _outgoingLinks.Clear();
@@ -467,6 +475,13 @@ public sealed class CausalGraph : ICausalGraph
         return ValidationResult.Valid();
     }
 
+    /// <summary>
+    /// Canonical, unambiguous JSON for a single element. Used as the sort key so that
+    /// delimiter characters inside strings can never create ambiguous composite keys.
+    /// </summary>
+    private static string CanonicalJson<T>(T value) =>
+        JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = false });
+
     private string GetProposalPayload(EventProposal proposal)
     {
         var obj = new
@@ -476,14 +491,32 @@ public sealed class CausalGraph : ICausalGraph
             GameTimeSeconds = proposal.GameTimeSeconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
             Summary = proposal.Summary,
             DetailedAccount = proposal.DetailedAccount,
-            Participants = proposal.Participants.Select(p => new { p.Entity.Type, p.Entity.Id, p.Role, p.WasConscious }).OrderBy(x => $"{x.Type}:{x.Id}:{x.Role}:{x.WasConscious}", StringComparer.Ordinal).ToArray(),
-            Causes = proposal.Causes.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => $"{x.TargetEventId}:{x.Type}:{x.Confidence.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}:{x.Reasoning}", StringComparer.Ordinal).ToArray(),
-            Enablers = proposal.Enablers.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => $"{x.TargetEventId}:{x.Type}:{x.Confidence.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}:{x.Reasoning}", StringComparer.Ordinal).ToArray(),
-            Motivations = proposal.Motivations.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => $"{x.TargetEventId}:{x.Type}:{x.Confidence.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}:{x.Reasoning}", StringComparer.Ordinal).ToArray(),
-            Triggers = proposal.Triggers.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => $"{x.TargetEventId}:{x.Type}:{x.Confidence.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}:{x.Reasoning}", StringComparer.Ordinal).ToArray(),
-            StateChanges = proposal.StateChanges.Select(s => new { s.TargetSystem, s.PropertyPath, s.EntityId, s.PreviousValueJson, s.NewValueJson, s.IsReversible }).OrderBy(x => $"{x.TargetSystem}:{x.PropertyPath}:{x.EntityId}:{x.PreviousValueJson}:{x.NewValueJson}:{x.IsReversible}", StringComparer.Ordinal).ToArray()
+            Participants = proposal.Participants
+                .Select(p => new { p.Entity.Type, p.Entity.Id, p.Role, p.WasConscious })
+                .OrderBy(CanonicalJson, StringComparer.Ordinal)
+                .ToArray(),
+            Causes = proposal.Causes
+                .Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning })
+                .OrderBy(CanonicalJson, StringComparer.Ordinal)
+                .ToArray(),
+            Enablers = proposal.Enablers
+                .Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning })
+                .OrderBy(CanonicalJson, StringComparer.Ordinal)
+                .ToArray(),
+            Motivations = proposal.Motivations
+                .Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning })
+                .OrderBy(CanonicalJson, StringComparer.Ordinal)
+                .ToArray(),
+            Triggers = proposal.Triggers
+                .Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning })
+                .OrderBy(CanonicalJson, StringComparer.Ordinal)
+                .ToArray(),
+            StateChanges = proposal.StateChanges
+                .Select(s => new { s.TargetSystem, s.PropertyPath, s.EntityId, s.PreviousValueJson, s.NewValueJson, s.IsReversible })
+                .OrderBy(CanonicalJson, StringComparer.Ordinal)
+                .ToArray()
         };
-        return JsonSerializer.Serialize(obj, new JsonSerializerOptions { WriteIndented = false });
+        return CanonicalJson(obj);
     }
 
     private void AddLink(Dictionary<EventId, List<CausalLink>> dict, EventId key, CausalLink link)
