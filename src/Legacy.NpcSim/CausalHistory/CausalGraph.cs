@@ -138,27 +138,37 @@ public sealed class CausalGraph : ICausalGraph
         var newSequence = _nextSequence + 1;
         var newPayload = GetProposalPayload(proposal);
 
-        // Atomic commit: prepare all state, then publish
+        // Prepare adjacency changes in temporary structures
+        var newOutgoingLinks = new Dictionary<EventId, List<CausalLink>>(_outgoingLinks);
+        var newIncomingLinks = new Dictionary<EventId, List<CausalLink>>(_incomingLinks);
+
+        foreach (var link in newEvent.Causes)
+            AddLink(newOutgoingLinks, newEventId, link);
+        foreach (var link in newEvent.Enablers)
+            AddLink(newOutgoingLinks, newEventId, link);
+        foreach (var link in newEvent.Motivations)
+            AddLink(newOutgoingLinks, newEventId, link);
+        foreach (var link in newEvent.Triggers)
+            AddLink(newOutgoingLinks, newEventId, link);
+
+        foreach (var link in newEvent.Causes)
+            AddLink(newIncomingLinks, link.TargetEventId, new CausalLink { TargetEventId = newEventId, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
+        foreach (var link in newEvent.Enablers)
+            AddLink(newIncomingLinks, link.TargetEventId, new CausalLink { TargetEventId = newEventId, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
+        foreach (var link in newEvent.Motivations)
+            AddLink(newIncomingLinks, link.TargetEventId, new CausalLink { TargetEventId = newEventId, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
+        foreach (var link in newEvent.Triggers)
+            AddLink(newIncomingLinks, link.TargetEventId, new CausalLink { TargetEventId = newEventId, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
+
+        // Publish all state atomically (only ordinary exceptions before this point)
         _events[newEventId] = newEvent;
         _timeOrderedEvents.Add(newEventId);
-
-        foreach (var link in newEvent.Causes)
-            AddLink(_outgoingLinks, newEventId, link);
-        foreach (var link in newEvent.Enablers)
-            AddLink(_outgoingLinks, newEventId, link);
-        foreach (var link in newEvent.Motivations)
-            AddLink(_outgoingLinks, newEventId, link);
-        foreach (var link in newEvent.Triggers)
-            AddLink(_outgoingLinks, newEventId, link);
-
-        foreach (var link in newEvent.Causes)
-            AddLink(_incomingLinks, link.TargetEventId, new CausalLink { TargetEventId = newEventId, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
-        foreach (var link in newEvent.Enablers)
-            AddLink(_incomingLinks, link.TargetEventId, new CausalLink { TargetEventId = newEventId, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
-        foreach (var link in newEvent.Motivations)
-            AddLink(_incomingLinks, link.TargetEventId, new CausalLink { TargetEventId = newEventId, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
-        foreach (var link in newEvent.Triggers)
-            AddLink(_incomingLinks, link.TargetEventId, new CausalLink { TargetEventId = newEventId, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
+        _outgoingLinks.Clear();
+        foreach (var kv in newOutgoingLinks)
+            _outgoingLinks[kv.Key] = kv.Value;
+        _incomingLinks.Clear();
+        foreach (var kv in newIncomingLinks)
+            _incomingLinks[kv.Key] = kv.Value;
 
         _nextSequence = newSequence;
         _idempotencyKeys[proposal.IdempotencyKey] = newEventId;
@@ -466,12 +476,12 @@ public sealed class CausalGraph : ICausalGraph
             GameTimeSeconds = proposal.GameTimeSeconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
             Summary = proposal.Summary,
             DetailedAccount = proposal.DetailedAccount,
-            Participants = proposal.Participants.Select(p => new { p.Entity.Type, p.Entity.Id, p.Role, p.WasConscious }).OrderBy(x => $"{x.Type}:{x.Id}").ToArray(),
-            Causes = proposal.Causes.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => x.TargetEventId).ToArray(),
-            Enablers = proposal.Enablers.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => x.TargetEventId).ToArray(),
-            Motivations = proposal.Motivations.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => x.TargetEventId).ToArray(),
-            Triggers = proposal.Triggers.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => x.TargetEventId).ToArray(),
-            StateChanges = proposal.StateChanges.Select(s => new { s.TargetSystem, s.PropertyPath, s.EntityId, s.PreviousValueJson, s.NewValueJson, s.IsReversible }).OrderBy(x => $"{x.TargetSystem}:{x.PropertyPath}").ToArray()
+            Participants = proposal.Participants.Select(p => new { p.Entity.Type, p.Entity.Id, p.Role, p.WasConscious }).OrderBy(x => $"{x.Type}:{x.Id}:{x.Role}:{x.WasConscious}", StringComparer.Ordinal).ToArray(),
+            Causes = proposal.Causes.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => $"{x.TargetEventId}:{x.Type}:{x.Confidence.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}:{x.Reasoning}", StringComparer.Ordinal).ToArray(),
+            Enablers = proposal.Enablers.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => $"{x.TargetEventId}:{x.Type}:{x.Confidence.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}:{x.Reasoning}", StringComparer.Ordinal).ToArray(),
+            Motivations = proposal.Motivations.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => $"{x.TargetEventId}:{x.Type}:{x.Confidence.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}:{x.Reasoning}", StringComparer.Ordinal).ToArray(),
+            Triggers = proposal.Triggers.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => $"{x.TargetEventId}:{x.Type}:{x.Confidence.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}:{x.Reasoning}", StringComparer.Ordinal).ToArray(),
+            StateChanges = proposal.StateChanges.Select(s => new { s.TargetSystem, s.PropertyPath, s.EntityId, s.PreviousValueJson, s.NewValueJson, s.IsReversible }).OrderBy(x => $"{x.TargetSystem}:{x.PropertyPath}:{x.EntityId}:{x.PreviousValueJson}:{x.NewValueJson}:{x.IsReversible}", StringComparer.Ordinal).ToArray()
         };
         return JsonSerializer.Serialize(obj, new JsonSerializerOptions { WriteIndented = false });
     }

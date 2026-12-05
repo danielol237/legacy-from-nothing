@@ -154,6 +154,22 @@ public static class SaveLoadService
                 doc = MigrateV2ToV3(doc);
             }
 
+            // Persist migrated document back to disk to stabilize identity
+            if (doc.Version == 3 && doc.WorldId != Guid.Empty)
+            {
+                try
+                {
+                    var dir = Path.GetDirectoryName(path);
+                    if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                    var json = JsonSerializer.Serialize(doc, Options);
+                    File.WriteAllText(path, json);
+                }
+                catch
+                {
+                    // Best effort - if persistence fails, migration still returns valid doc
+                }
+            }
+
             // null-safety
             doc.Npcs ??= new();
             doc.Regions ??= new();

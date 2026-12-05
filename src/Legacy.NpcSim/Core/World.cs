@@ -25,6 +25,8 @@ public sealed class World
         if (system == null) throw new ArgumentNullException(nameof(system));
         if (CausalHistory != null)
             throw new InvalidOperationException("CausalHistory already registered");
+        if (_isTicking)
+            throw new InvalidOperationException("Cannot register CausalHistory during active tick");
         RegisterSystem(system);
         CausalHistory = system;
     }
