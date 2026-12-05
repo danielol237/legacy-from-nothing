@@ -14,8 +14,8 @@ public sealed class World
     public WorldClock Clock { get; } = new();
     public IReadOnlyList<NpcRecord> Npcs => _npcs;
 
-    /// <summary>Test-only access to registered systems in execution order.</summary>
-    public IReadOnlyList<IWorldSystem> SystemsForTest => _systems.Select(e => e.System).ToList();
+    /// <summary>Test-only access to registered systems in execution order (internal).</summary>
+    internal IReadOnlyList<IWorldSystem> SystemsForTest => _systems.Select(e => e.System).ToList();
 
     private sealed class SystemEntry
     {

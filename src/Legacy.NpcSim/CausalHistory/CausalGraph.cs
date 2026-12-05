@@ -13,27 +13,42 @@ public sealed class CausalGraph : ICausalGraph
     private readonly List<EventId> _timeOrderedEvents = new();
     private long _nextSequence = 0;
     private readonly Guid _worldId;
+    private readonly Dictionary<string, EventId> _idempotencyKeys = new();
 
     public CausalGraph(Guid worldId)
     {
         _worldId = worldId;
     }
 
-    // For save/load: restore sequence counter
+    public Guid WorldId => _worldId;
+
+    // For save/load: restore sequence counter and world id
     public void SetNextSequence(long nextSequence) => _nextSequence = nextSequence;
     public long GetNextSequence() => _nextSequence;
+    public Guid GetWorldId() => _worldId;
+
+    // For save/load: restore idempotency keys
+    public IReadOnlyDictionary<string, EventId> IdempotencyKeys => _idempotencyKeys;
+    public void RestoreIdempotencyKeys(IReadOnlyDictionary<string, EventId> keys)
+    {
+        _idempotencyKeys.Clear();
+        foreach (var kv in keys)
+            _idempotencyKeys[kv.Key] = kv.Value;
+    }
 
     public EventProposalResult Propose(EventProposal proposal)
     {
+        if (proposal == null)
+            return EventProposalResult.Rejected(ValidationResult.Invalid("Proposal cannot be null"));
+
         if (string.IsNullOrWhiteSpace(proposal.IdempotencyKey))
             return EventProposalResult.Rejected(ValidationResult.Invalid("IdempotencyKey required"));
 
         // Check for duplicate idempotency key
-        var existing = FindByIdempotencyKey(proposal.IdempotencyKey);
-        if (existing != null)
-            return EventProposalResult.Duplicate(existing.Id);
+        if (_idempotencyKeys.TryGetValue(proposal.IdempotencyKey, out var existingId))
+            return EventProposalResult.Duplicate(existingId);
 
-        // Validate all causal links
+        // Validate all causal links against current graph state
         var validation = ValidateProposal(proposal);
         if (!validation.IsValid)
             return EventProposalResult.Rejected(validation);
@@ -58,6 +73,36 @@ public sealed class CausalGraph : ICausalGraph
 
         var historicalEvent = builder.Build();
 
+        // Full causal validation before committing
+        var validator = new CausalValidator(this);
+        foreach (var link in historicalEvent.Causes)
+        {
+            var v = validator.Validate(historicalEvent, link);
+            if (!v.IsValid)
+                return EventProposalResult.Rejected(v);
+        }
+        foreach (var link in historicalEvent.Enablers)
+        {
+            var v = validator.Validate(historicalEvent, link);
+            if (!v.IsValid)
+                return EventProposalResult.Rejected(v);
+        }
+        foreach (var link in historicalEvent.Motivations)
+        {
+            var v = validator.Validate(historicalEvent, link);
+            if (!v.IsValid)
+                return EventProposalResult.Rejected(v);
+        }
+        foreach (var link in historicalEvent.Triggers)
+        {
+            var v = validator.Validate(historicalEvent, link);
+            if (!v.IsValid)
+                return EventProposalResult.Rejected(v);
+        }
+
+        // Register idempotency key BEFORE committing (so any failure doesn't reserve key)
+        _idempotencyKeys[proposal.IdempotencyKey] = eventId;
+
         // Commit to graph
         CommitEvent(historicalEvent);
 
@@ -66,6 +111,9 @@ public sealed class CausalGraph : ICausalGraph
 
     public IReadOnlyList<EventProposalResult> ProposeBatch(IReadOnlyList<EventProposal> proposals)
     {
+        if (proposals == null)
+            throw new ArgumentNullException(nameof(proposals));
+
         var results = new List<EventProposalResult>(proposals.Count);
         foreach (var p in proposals)
             results.Add(Propose(p));
@@ -255,6 +303,30 @@ public sealed class CausalGraph : ICausalGraph
 
     private ValidationResult ValidateProposal(EventProposal proposal)
     {
+        if (proposal == null)
+            return ValidationResult.Invalid("Proposal cannot be null");
+
+        if (!double.IsFinite(proposal.GameTimeSeconds))
+            return ValidationResult.Invalid("GameTimeSeconds must be finite");
+
+        if (!Enum.IsDefined(typeof(EventSignificance), proposal.Significance))
+            return ValidationResult.Invalid("Invalid EventSignificance value");
+
+        if (!Enum.IsDefined(typeof(EventCategory), proposal.Category))
+            return ValidationResult.Invalid("Invalid EventCategory value");
+
+        if (string.IsNullOrWhiteSpace(proposal.Summary))
+            return ValidationResult.Invalid("Summary required");
+
+        if (proposal.Participants == null)
+            return ValidationResult.Invalid("Participants list cannot be null");
+
+        if (proposal.Causes == null)
+            return ValidationResult.Invalid("Causes list cannot be null");
+
+        if (proposal.StateChanges == null)
+            return ValidationResult.Invalid("StateChanges list cannot be null");
+
         // Validate causal links reference existing events
         foreach (var link in proposal.Causes)
         {
@@ -273,16 +345,34 @@ public sealed class CausalGraph : ICausalGraph
                 if (targetEvent.GameTimeSeconds == proposal.GameTimeSeconds && targetEvent.SequenceIndex >= _timeOrderedEvents.Count)
                     return ValidationResult.Invalid($"Simultaneous cause has invalid sequence");
             }
+
+            // Validate confidence
+            if (!float.IsFinite(link.Confidence) || link.Confidence < 0f || link.Confidence > 1f)
+                return ValidationResult.Invalid("Confidence must be a finite value in [0, 1]");
+        }
+
+        // Validate participants
+        foreach (var participant in proposal.Participants)
+        {
+            if (!participant.Entity.IsValid)
+                return ValidationResult.Invalid("Participant entity reference is invalid");
+        }
+
+        // Validate state changes
+        if (proposal.StateChanges != null)
+        {
+            foreach (var sc in proposal.StateChanges)
+            {
+                if (string.IsNullOrWhiteSpace(sc.TargetSystem))
+                    return ValidationResult.Invalid("StateChange TargetSystem required");
+                if (string.IsNullOrWhiteSpace(sc.PropertyPath))
+                    return ValidationResult.Invalid("StateChange PropertyPath required");
+                if (string.IsNullOrWhiteSpace(sc.EntityId))
+                    return ValidationResult.Invalid("StateChange EntityId required");
+            }
         }
 
         return ValidationResult.Valid();
-    }
-
-    private HistoricalEvent? FindByIdempotencyKey(string key)
-    {
-        // In Stage 3A, we don't persist idempotency keys; this is a placeholder
-        // Real implementation would maintain a Dictionary<string, EventId>
-        return null;
     }
 
     private void CommitEvent(HistoricalEvent evt)

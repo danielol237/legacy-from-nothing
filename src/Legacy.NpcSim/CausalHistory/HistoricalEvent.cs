@@ -56,9 +56,6 @@ public sealed class HistoricalEvent
     // so successful mutations cannot silently disappear from history.
     public IReadOnlyList<StateChange> StateChanges { get; }
 
-    // Evidence produced by this event
-    public IReadOnlyList<EvidenceReference> EvidenceProduced { get; }
-
     // Witnesses at the moment of occurrence
     public IReadOnlyList<EventWitness> Witnesses { get; }
 
@@ -68,7 +65,6 @@ public sealed class HistoricalEvent
 
     // Metadata
     public bool IsVerified { get; }
-    public DateTimeOffset RealWorldRecordedAt { get; }
 
     private HistoricalEvent(Builder b)
     {
@@ -85,12 +81,10 @@ public sealed class HistoricalEvent
         Motivations = b.Motivations.ToImmutableList();
         Triggers = b.Triggers.ToImmutableList();
         StateChanges = b.StateChanges.ToImmutableList();
-        EvidenceProduced = b.EvidenceProduced.ToImmutableList();
         Witnesses = b.Witnesses.ToImmutableList();
         Summary = b.Summary;
         DetailedAccount = b.DetailedAccount;
         IsVerified = b.IsVerified;
-        RealWorldRecordedAt = b.RealWorldRecordedAt;
     }
 
     public sealed class Builder
@@ -108,12 +102,10 @@ public sealed class HistoricalEvent
         public List<CausalLink> Motivations { get; } = new();
         public List<CausalLink> Triggers { get; } = new();
         public List<StateChange> StateChanges { get; } = new();
-        public List<EvidenceReference> EvidenceProduced { get; } = new();
         public List<EventWitness> Witnesses { get; } = new();
         public string Summary { get; set; } = string.Empty;
         public string? DetailedAccount { get; set; }
         public bool IsVerified { get; set; } = true;
-        public DateTimeOffset RealWorldRecordedAt { get; set; } = DateTimeOffset.UtcNow;
 
         public Builder WithId(EventId id) { Id = id; return this; }
         public Builder WithSignificance(EventSignificance s) { Significance = s; return this; }
@@ -128,7 +120,7 @@ public sealed class HistoricalEvent
         public Builder AddMotivation(CausalLink link) { Motivations.Add(link); return this; }
         public Builder AddTrigger(CausalLink link) { Triggers.Add(link); return this; }
         public Builder AddStateChange(StateChange sc) { StateChanges.Add(sc); return this; }
-        public Builder AddEvidence(EvidenceReference er) { EvidenceProduced.Add(er); return this; }
+        public Builder AddStateChangeRange(IEnumerable<StateChange> scs) { StateChanges.AddRange(scs); return this; }
         public Builder AddWitness(EventWitness ew) { Witnesses.Add(ew); return this; }
         public Builder WithSummary(string s) { Summary = s; return this; }
         public Builder WithDetail(string? d) { DetailedAccount = d; return this; }

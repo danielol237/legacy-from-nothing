@@ -15,6 +15,7 @@ public sealed class CausalHistorySystem : IWorldSystem
     private readonly CausalValidator _validator;
     private readonly List<EventProposal> _pendingProposals = new();
     private readonly IEventBus? _eventBus;
+    private int _processingIndex = 0;
 
     public ICausalGraph Graph => _graph;
     public IEventProducer Producer => _graph;
@@ -39,38 +40,58 @@ public sealed class CausalHistorySystem : IWorldSystem
 
     private void ProcessPendingProposals(World world)
     {
-        if (_pendingProposals.Count == 0) return;
-
-        foreach (var proposal in _pendingProposals)
+        var failed = new List<EventProposal>();
+        var i = 0;
+        while (i < _pendingProposals.Count)
         {
-            var result = _graph.Propose(proposal);
-            if (result.Accepted && result.CommittedEvent != null)
+            var proposal = _pendingProposals[i];
+            try
             {
-                // Notify AFTER successful commit
-                if (_eventBus != null)
+                var result = _graph.Propose(proposal);
+                if (result.Accepted && result.CommittedEvent != null)
                 {
-                    _eventBus.Publish(new HistoricalEventCommitted
+                    if (_eventBus != null)
                     {
-                        EventId = result.CommittedEvent.Id,
-                        Significance = result.CommittedEvent.Significance,
-                        GameTimeSeconds = result.CommittedEvent.GameTimeSeconds,
-                        Category = result.CommittedEvent.Category
-                    });
+                        _eventBus.Publish(new HistoricalEventCommitted
+                        {
+                            EventId = result.CommittedEvent.Id,
+                            Significance = result.CommittedEvent.Significance,
+                            GameTimeSeconds = result.CommittedEvent.GameTimeSeconds,
+                            Category = result.CommittedEvent.Category
+                        });
+                    }
+                }
+                else if (!result.Accepted)
+                {
+                    if (_eventBus != null)
+                    {
+                        _eventBus.Publish(new EventProposalRejected
+                        {
+                            IdempotencyKey = proposal.IdempotencyKey,
+                            Reason = result.Validation
+                        });
+                    }
                 }
             }
-            else if (!result.Accepted)
+            catch (Exception ex)
             {
+                // Preserve failed proposal for retry, continue with others
+                failed.Add(proposal);
                 if (_eventBus != null)
                 {
                     _eventBus.Publish(new EventProposalRejected
                     {
                         IdempotencyKey = proposal.IdempotencyKey,
-                        Reason = result.Validation
+                        Reason = ValidationResult.Invalid($"Exception during processing: {ex.Message}")
                     });
                 }
             }
+            i++;
         }
 
+        // Remove successfully processed proposals (all except failed)
         _pendingProposals.Clear();
+        foreach (var f in failed)
+            _pendingProposals.Add(f);
     }
 }

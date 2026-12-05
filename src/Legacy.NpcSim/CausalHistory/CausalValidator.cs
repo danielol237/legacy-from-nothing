@@ -35,9 +35,9 @@ public sealed class CausalValidator
         if (link.IsCausal() && _graph.WouldCreateCycle(sourceEvent.Id, link.TargetEventId))
             return ValidationResult.Invalid($"Adding {link.Type} from {sourceEvent.Id} to {link.TargetEventId} would create a causal cycle");
 
-        // 3. Confidence bounds
-        if (link.Confidence < 0f || link.Confidence > 1f)
-            return ValidationResult.Invalid("Confidence must be in range [0, 1]");
+        // 3. Confidence bounds (reject NaN and infinity)
+        if (!float.IsFinite(link.Confidence) || link.Confidence < 0f || link.Confidence > 1f)
+            return ValidationResult.Invalid("Confidence must be a finite value in [0, 1]");
 
         // 4. Contradiction edges only between claims (not authoritative events in Stage 3A)
         if (link.Type == CausalLinkType.Contradicts)

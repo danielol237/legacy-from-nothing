@@ -115,6 +115,40 @@ public class CausalValidatorTests
     }
 
     [Fact]
+    public void Validate_ConfidenceNaN_ReturnsInvalid()
+    {
+        var causeId = EventId.Create(_worldId, 0);
+        var effect = new HistoricalEvent.Builder()
+            .WithId(EventId.Create(_worldId, 1))
+            .WithSignificance(EventSignificance.Notable)
+            .WithCategory(EventCategory.Social)
+            .WithTime(2000, 1)
+            .WithSummary("Effect")
+            .Build();
+
+        var result = _validator.Validate(effect, CausalLink.CausedBy(causeId, float.NaN));
+        Assert.False(result.IsValid);
+        Assert.Contains("Confidence", result.ErrorMessage);
+    }
+
+    [Fact]
+    public void Validate_ConfidenceInfinity_ReturnsInvalid()
+    {
+        var causeId = EventId.Create(_worldId, 0);
+        var effect = new HistoricalEvent.Builder()
+            .WithId(EventId.Create(_worldId, 1))
+            .WithSignificance(EventSignificance.Notable)
+            .WithCategory(EventCategory.Social)
+            .WithTime(2000, 1)
+            .WithSummary("Effect")
+            .Build();
+
+        var result = _validator.Validate(effect, CausalLink.CausedBy(causeId, float.PositiveInfinity));
+        Assert.False(result.IsValid);
+        Assert.Contains("Confidence", result.ErrorMessage);
+    }
+
+    [Fact]
     public void Validate_ContradictsBetweenVerifiedEvents_ReturnsInvalid()
     {
         _graph.Propose(new EventProposal { IdempotencyKey = "a", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 1000, Summary = "A" });
