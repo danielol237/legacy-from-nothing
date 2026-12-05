@@ -39,3 +39,21 @@ reasonably be rolled back and is accepted for Stage 3A.
 `AnyNpcKnows`, `MarkArchived` and `GetSummaryFor` throw
 `NotSupportedException`. Knowledge tracking, archival and aggregation belong to
 later stages. No Stage 1, 2 or 3A code path calls them.
+
+## Unstable WorldId on Backup/Temp Recovery
+
+Migration persistence only runs on the **primary** load path
+(`allowMigrationPersist: true`). If the primary save is corrupt or missing and the
+document is instead recovered from a `.bak` or `.tmp` file, the recovered V2
+document is migrated **in memory only** and is not written back to disk.
+
+Consequence: repeated recovery loads of the same V2 backup can each produce a
+**different** `WorldId`. This affects only the corrupt-primary recovery path; a
+healthy V2 save migrates once and is stable thereafter.
+
+## Deferred to Later Stages
+
+- Cross-restart idempotency (keys persisted together with committed CHG events).
+- Durable dead-letter storage.
+- Full CHG event-history persistence (Stage 3A persists only `WorldId` and
+  `NextEventSequence`).
