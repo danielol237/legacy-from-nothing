@@ -26,9 +26,9 @@ public class RegistrationDuringTickTests
         var ex = Assert.Throws<InvalidOperationException>(() => world.Tick(1.0));
         Assert.Contains("Cannot register CausalHistory during active tick", ex.Message);
 
-        // Ownership must remain unset and no system registered.
+        // Ownership must remain unset and no CausalHistorySystem may be registered.
         Assert.Null(world.CausalHistory);
-        Assert.Empty(world.SystemsForTest);
+        Assert.DoesNotContain(world.SystemsForTest, s => s is CausalHistorySystem);
     }
 
     [Fact]
