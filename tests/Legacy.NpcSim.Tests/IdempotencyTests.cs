@@ -47,7 +47,7 @@ public class IdempotencyTests
         var r2 = _graph.Propose(p2);
 
         Assert.True(r2.WasDuplicate);
-        Assert.Equal("A", _graph.GetEvent(r2.DuplicateOf!)!.Summary);
+        Assert.Equal("A", _graph.GetEvent(r2.DuplicateOf!.Value)!.Summary);
     }
 
     [Fact]

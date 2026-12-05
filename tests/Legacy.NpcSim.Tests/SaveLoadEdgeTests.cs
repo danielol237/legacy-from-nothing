@@ -71,8 +71,8 @@ public class SaveLoadEdgeTests
             var r = SaveLoadService.TryLoad(tmp, out var status);
             Assert.Equal(LoadStatus.Success, status);
             Assert.NotNull(r);
-            Assert.Empty(r!.Npcs);
-            Assert.Empty(r.Regions);
+            Assert.Empty(r!.Document!.Npcs);
+            Assert.Empty(r.Document.Regions);
         }
         finally { File.Delete(tmp); }
     }

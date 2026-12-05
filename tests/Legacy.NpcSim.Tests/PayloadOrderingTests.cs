@@ -1,5 +1,6 @@
 using System;
 using Legacy.NpcSim.CausalHistory;
+using Legacy.NpcSim.Core;
 using Xunit;
 
 namespace Legacy.NpcSim.Tests;

@@ -1,5 +1,6 @@
 using System;
 using Legacy.NpcSim.CausalHistory;
+using Legacy.NpcSim.Core;
 using Xunit;
 
 namespace Legacy.NpcSim.Tests;
@@ -48,7 +49,7 @@ public class DeadLetterTests
         chg.Update(new World(), 1.0);
 
         // No dead letters, retry should fail
-        Assert.False(chg.RetryDeadLetter(0));
+        Assert.False(chg.RetryDeadLetter("missing-id"));
     }
 
     [Fact]
