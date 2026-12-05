@@ -16,11 +16,13 @@ public sealed class CausalHistorySystem : IWorldSystem
     private readonly List<EventProposal> _pendingProposals = new();
     private readonly Dictionary<string, int> _failureCounts = new();
     private readonly List<DeadLetterEntry> _deadLetters = new();
+    private readonly HashSet<string> _queuedProposals = new();
     private const int MaxRetries = 3;
     private readonly IEventBus? _eventBus;
 
     private sealed class DeadLetterEntry
     {
+        public string Id { get; init; } = string.Empty;
         public EventProposal Proposal { get; init; } = default!;
         public int RetryCount { get; init; }
         public string LastError { get; init; } = string.Empty;
@@ -44,14 +46,15 @@ public sealed class CausalHistorySystem : IWorldSystem
 
     public IReadOnlyList<DeadLetterEntry> DeadLetters => _deadLetters;
 
-    public bool RetryDeadLetter(int index)
+    public bool RetryDeadLetter(string id)
     {
-        if (index < 0 || index >= _deadLetters.Count)
+        var entry = _deadLetters.FirstOrDefault(d => d.Id == id);
+        if (entry == null)
             return false;
-        var entry = _deadLetters[index];
-        _deadLetters.RemoveAt(index);
-        _failureCounts[entry.Proposal.IdempotencyKey] = 0;
-        _pendingProposals.Add(entry.Proposal);
+        _deadLetters.Remove(entry);
+        _failureCounts[entry.Proposal.IdempotencyKey] = entry.RetryCount; // Preserve count
+        if (_queuedProposals.Add(entry.Proposal.IdempotencyKey))
+            _pendingProposals.Add(entry.Proposal);
         return true;
     }
 
@@ -63,7 +66,8 @@ public sealed class CausalHistorySystem : IWorldSystem
     public void QueueProposal(EventProposal proposal)
     {
         if (proposal == null) throw new ArgumentNullException(nameof(proposal));
-        _pendingProposals.Add(proposal);
+        if (_queuedProposals.Add(proposal.IdempotencyKey))
+            _pendingProposals.Add(proposal);
     }
 
     private void ProcessPendingProposals(World world)
@@ -113,14 +117,15 @@ public sealed class CausalHistorySystem : IWorldSystem
 
                 if (count >= MaxRetries)
                 {
-                    // Max retries exceeded - move to dead letter collection
                     _deadLetters.Add(new DeadLetterEntry
                     {
+                        Id = Guid.NewGuid().ToString(),
                         Proposal = proposal,
                         RetryCount = count,
                         LastError = ex.Message,
                         DeadLetteredAt = DateTimeOffset.UtcNow
                     });
+                    _queuedProposals.Remove(proposal.IdempotencyKey);
                     if (_eventBus != null)
                     {
                         _eventBus.Publish(new EventProposalRejected
@@ -151,5 +156,7 @@ public sealed class CausalHistorySystem : IWorldSystem
         _pendingProposals.Clear();
         foreach (var f in failed)
             _pendingProposals.Add(f);
+        foreach (var p in _pendingProposals)
+            _queuedProposals.Add(p.IdempotencyKey);
     }
 }

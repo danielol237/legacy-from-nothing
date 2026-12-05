@@ -2,17 +2,18 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Text.Json;
 
 namespace Legacy.NpcSim.CausalHistory;
 
 public sealed class CausalGraph : ICausalGraph
 {
     private readonly Dictionary<EventId, HistoricalEvent> _events = new();
-    private readonly Dictionary<EventId, List<CausalLink>> _outgoingLinks = new(); // effect -> causes
-    private readonly Dictionary<EventId, List<CausalLink>> _incomingLinks = new();  // cause -> effects
+    private readonly Dictionary<EventId, List<CausalLink>> _outgoingLinks = new();
+    private readonly Dictionary<EventId, List<CausalLink>> _incomingLinks = new();
     private readonly List<EventId> _timeOrderedEvents = new();
     private long _nextSequence = 0;
-    private readonly Guid _worldId;
+    private Guid _worldId;
     private bool _worldIdLocked = false;
     private readonly Dictionary<string, EventId> _idempotencyKeys = new();
     private readonly Dictionary<string, string> _idempotencyPayloads = new();
@@ -26,25 +27,29 @@ public sealed class CausalGraph : ICausalGraph
 
     public Guid WorldId => _worldId;
 
-    // For save/load: restore sequence counter
-    public void SetNextSequence(long nextSequence) => _nextSequence = nextSequence;
+    public void SetNextSequence(long nextSequence)
+    {
+        if (nextSequence < 0)
+            throw new ArgumentException("Sequence cannot be negative", nameof(nextSequence));
+        if (_nextSequence > 0 && nextSequence < _nextSequence)
+            throw new InvalidOperationException("Cannot move sequence backwards after event recording");
+        _nextSequence = nextSequence;
+    }
+
     public long GetNextSequence() => _nextSequence;
     public Guid GetWorldId() => _worldId;
 
-    // Controlled WorldId restoration during loading
     public void RestoreWorldId(Guid worldId)
     {
         if (_worldIdLocked)
             throw new InvalidOperationException("WorldId cannot be changed after events have been recorded");
         if (worldId == Guid.Empty)
             throw new ArgumentException("WorldId cannot be empty", nameof(worldId));
-        if (_worldId != worldId)
-            throw new InvalidOperationException($"WorldId mismatch: expected {_worldId}, got {worldId}");
+        _worldId = worldId;
     }
 
     public void LockWorldId() => _worldIdLocked = true;
 
-    // For save/load: restore idempotency keys
     public IReadOnlyDictionary<string, EventId> IdempotencyKeys => _idempotencyKeys;
     public void RestoreIdempotencyKeys(IReadOnlyDictionary<string, EventId> keys)
     {
@@ -61,10 +66,8 @@ public sealed class CausalGraph : ICausalGraph
         if (string.IsNullOrWhiteSpace(proposal.IdempotencyKey))
             return EventProposalResult.Rejected(ValidationResult.Invalid("IdempotencyKey required"));
 
-        // Check for duplicate idempotency key
         if (_idempotencyKeys.TryGetValue(proposal.IdempotencyKey, out var existingId))
         {
-            // Compare payloads
             var payload = GetProposalPayload(proposal);
             if (_idempotencyPayloads.TryGetValue(proposal.IdempotencyKey, out var existingPayload) && existingPayload == payload)
                 return EventProposalResult.Duplicate(existingId);
@@ -72,16 +75,16 @@ public sealed class CausalGraph : ICausalGraph
                 return EventProposalResult.Conflict(existingId, "Idempotency key already used with different payload");
         }
 
-        // Validate all causal links against current graph state
         var validation = ValidateProposal(proposal);
         if (!validation.IsValid)
             return EventProposalResult.Rejected(validation);
 
-        // Assign EventId
-        var eventId = EventId.Create(_worldId, _nextSequence++);
-        var sequenceIndex = _timeOrderedEvents.Count; // deterministic ordering
+        if (_nextSequence >= long.MaxValue)
+            return EventProposalResult.Rejected(ValidationResult.Invalid("Event sequence exhausted"));
 
-        // Build HistoricalEvent
+        var eventId = EventId.Create(_worldId, _nextSequence);
+        var sequenceIndex = _timeOrderedEvents.Count;
+
         var builder = new HistoricalEvent.Builder()
             .WithId(eventId)
             .WithSignificance(proposal.Significance)
@@ -94,10 +97,15 @@ public sealed class CausalGraph : ICausalGraph
 
         foreach (var link in proposal.Causes)
             builder.AddCause(link);
+        foreach (var link in proposal.Enablers)
+            builder.AddEnabler(link);
+        foreach (var link in proposal.Motivations)
+            builder.AddMotivation(link);
+        foreach (var link in proposal.Triggers)
+            builder.AddTrigger(link);
 
         var historicalEvent = builder.Build();
 
-        // Full causal validation before committing
         var validator = new CausalValidator(this);
         foreach (var link in historicalEvent.Causes)
         {
@@ -124,13 +132,40 @@ public sealed class CausalGraph : ICausalGraph
                 return EventProposalResult.Rejected(v);
         }
 
-        // Register idempotency key AND payload AFTER successful commit
-        CommitEvent(historicalEvent);
-        _idempotencyKeys[proposal.IdempotencyKey] = eventId;
-        _idempotencyPayloads[proposal.IdempotencyKey] = GetProposalPayload(proposal);
-        _worldIdLocked = true; // Lock after first event
+        // Prepare all mutations before publishing
+        var newEvent = historicalEvent;
+        var newEventId = eventId;
+        var newSequence = _nextSequence + 1;
+        var newPayload = GetProposalPayload(proposal);
 
-        return EventProposalResult.Accepted(historicalEvent);
+        // Atomic commit: prepare all state, then publish
+        _events[newEventId] = newEvent;
+        _timeOrderedEvents.Add(newEventId);
+
+        foreach (var link in newEvent.Causes)
+            AddLink(_outgoingLinks, newEventId, link);
+        foreach (var link in newEvent.Enablers)
+            AddLink(_outgoingLinks, newEventId, link);
+        foreach (var link in newEvent.Motivations)
+            AddLink(_outgoingLinks, newEventId, link);
+        foreach (var link in newEvent.Triggers)
+            AddLink(_outgoingLinks, newEventId, link);
+
+        foreach (var link in newEvent.Causes)
+            AddLink(_incomingLinks, link.TargetEventId, new CausalLink { TargetEventId = newEventId, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
+        foreach (var link in newEvent.Enablers)
+            AddLink(_incomingLinks, link.TargetEventId, new CausalLink { TargetEventId = newEventId, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
+        foreach (var link in newEvent.Motivations)
+            AddLink(_incomingLinks, link.TargetEventId, new CausalLink { TargetEventId = newEventId, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
+        foreach (var link in newEvent.Triggers)
+            AddLink(_incomingLinks, link.TargetEventId, new CausalLink { TargetEventId = newEventId, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
+
+        _nextSequence = newSequence;
+        _idempotencyKeys[proposal.IdempotencyKey] = newEventId;
+        _idempotencyPayloads[proposal.IdempotencyKey] = newPayload;
+        _worldIdLocked = true;
+
+        return EventProposalResult.Accepted(newEvent);
     }
 
     public IReadOnlyList<EventProposalResult> ProposeBatch(IReadOnlyList<EventProposal> proposals)
@@ -145,7 +180,6 @@ public sealed class CausalGraph : ICausalGraph
     }
 
     public HistoricalEvent? GetEvent(EventId id) => _events.TryGetValue(id, out var evt) ? evt : null;
-
     public bool TryGetEvent(EventId id, out HistoricalEvent evt) => _events.TryGetValue(id, out evt);
 
     public IReadOnlyList<CausalLink> GetCauses(EventId effectId)
@@ -247,7 +281,6 @@ public sealed class CausalGraph : ICausalGraph
 
     public bool WouldCreateCycle(EventId fromEffect, EventId toCause)
     {
-        // Adding edge fromEffect -> toCause would create cycle if toCause can reach fromEffect
         return HasCausalPath(toCause, fromEffect);
     }
 
@@ -319,11 +352,11 @@ public sealed class CausalGraph : ICausalGraph
         return false;
     }
 
-    public bool AnyNpcKnows(EventId id) => false; // Stage 3A: not implemented
+    public bool AnyNpcKnows(EventId id) => throw new NotSupportedException("Knowledge tracking not implemented in Stage 3A");
 
-    public void MarkArchived(EventId originalId, EventId summaryId) { } // Stage 3A: not implemented
+    public void MarkArchived(EventId originalId, EventId summaryId) => throw new NotSupportedException("Archival not implemented in Stage 3A");
 
-    public EventId? GetSummaryFor(EventId archivedId) => null; // Stage 3A: not implemented
+    public EventId? GetSummaryFor(EventId archivedId) => throw new NotSupportedException("Archival not implemented in Stage 3A");
 
     private ValidationResult ValidateProposal(EventProposal proposal)
     {
@@ -360,7 +393,6 @@ public sealed class CausalGraph : ICausalGraph
         if (proposal.StateChanges == null)
             return ValidationResult.Invalid("StateChanges list cannot be null");
 
-        // Validate causal links reference existing events (all four collections)
         foreach (var link in proposal.Causes)
         {
             if (!_events.ContainsKey(link.TargetEventId))
@@ -382,7 +414,6 @@ public sealed class CausalGraph : ICausalGraph
                 return ValidationResult.Invalid($"Trigger link references non-existent event {link.TargetEventId}");
         }
 
-        // Validate confidence for all links
         foreach (var link in proposal.Causes)
         {
             if (!float.IsFinite(link.Confidence) || link.Confidence < 0f || link.Confidence > 1f)
@@ -404,14 +435,12 @@ public sealed class CausalGraph : ICausalGraph
                 return ValidationResult.Invalid("Confidence must be a finite value in [0, 1]");
         }
 
-        // Validate participants
         foreach (var participant in proposal.Participants)
         {
             if (!participant.Entity.IsValid)
                 return ValidationResult.Invalid("Participant entity reference is invalid");
         }
 
-        // Validate state changes
         if (proposal.StateChanges != null)
         {
             foreach (var sc in proposal.StateChanges)
@@ -430,43 +459,24 @@ public sealed class CausalGraph : ICausalGraph
 
     private string GetProposalPayload(EventProposal proposal)
     {
-        var participants = string.Join(",", proposal.Participants.Select(p => $"{p.Entity.Type}:{p.Entity.Id}:{p.Role}:{p.WasConscious}"));
-        var causes = string.Join(",", proposal.Causes.Select(l => $"{l.TargetEventId}:{l.Type}:{l.Confidence}:{l.Reasoning}"));
-        var enablers = string.Join(",", proposal.Enablers.Select(l => $"{l.TargetEventId}:{l.Type}:{l.Confidence}:{l.Reasoning}"));
-        var motivations = string.Join(",", proposal.Motivations.Select(l => $"{l.TargetEventId}:{l.Type}:{l.Confidence}:{l.Reasoning}"));
-        var triggers = string.Join(",", proposal.Triggers.Select(l => $"{l.TargetEventId}:{l.Type}:{l.Confidence}:{l.Reasoning}"));
-        var stateChanges = string.Join(",", proposal.StateChanges.Select(s => $"{s.TargetSystem}:{s.PropertyPath}:{s.EntityId}:{s.PreviousValueJson}:{s.NewValueJson}:{s.IsReversible}"));
-
-        return $"{proposal.Significance}|{proposal.Category}|{proposal.GameTimeSeconds}|{proposal.Summary}|{proposal.DetailedAccount}|{participants}|{causes}|{enablers}|{motivations}|{triggers}|{stateChanges}";
+        var obj = new
+        {
+            Significance = proposal.Significance.ToString(),
+            Category = proposal.Category.ToString(),
+            GameTimeSeconds = proposal.GameTimeSeconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            Summary = proposal.Summary,
+            DetailedAccount = proposal.DetailedAccount,
+            Participants = proposal.Participants.Select(p => new { p.Entity.Type, p.Entity.Id, p.Role, p.WasConscious }).OrderBy(x => $"{x.Type}:{x.Id}").ToArray(),
+            Causes = proposal.Causes.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => x.TargetEventId).ToArray(),
+            Enablers = proposal.Enablers.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => x.TargetEventId).ToArray(),
+            Motivations = proposal.Motivations.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => x.TargetEventId).ToArray(),
+            Triggers = proposal.Triggers.Select(l => new { l.TargetEventId, l.Type, l.Confidence, l.Reasoning }).OrderBy(x => x.TargetEventId).ToArray(),
+            StateChanges = proposal.StateChanges.Select(s => new { s.TargetSystem, s.PropertyPath, s.EntityId, s.PreviousValueJson, s.NewValueJson, s.IsReversible }).OrderBy(x => $"{x.TargetSystem}:{x.PropertyPath}").ToArray()
+        };
+        return JsonSerializer.Serialize(obj, new JsonSerializerOptions { WriteIndented = false });
     }
 
-    private void CommitEvent(HistoricalEvent evt)
-    {
-        _events[evt.Id] = evt;
-        _timeOrderedEvents.Add(evt.Id);
-
-        // Build adjacency lists
-        foreach (var link in evt.Causes)
-            AddLink(_outgoingLinks, evt.Id, link);
-        foreach (var link in evt.Enablers)
-            AddLink(_outgoingLinks, evt.Id, link);
-        foreach (var link in evt.Motivations)
-            AddLink(_outgoingLinks, evt.Id, link);
-        foreach (var link in evt.Triggers)
-            AddLink(_outgoingLinks, evt.Id, link);
-
-        // Incoming links (reverse direction)
-        foreach (var link in evt.Causes)
-            AddLink(_incomingLinks, link.TargetEventId, new CausalLink { TargetEventId = evt.Id, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
-        foreach (var link in evt.Enablers)
-            AddLink(_incomingLinks, link.TargetEventId, new CausalLink { TargetEventId = evt.Id, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
-        foreach (var link in evt.Motivations)
-            AddLink(_incomingLinks, link.TargetEventId, new CausalLink { TargetEventId = evt.Id, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
-        foreach (var link in evt.Triggers)
-            AddLink(_incomingLinks, link.TargetEventId, new CausalLink { TargetEventId = evt.Id, Type = link.Type, Confidence = link.Confidence, Reasoning = link.Reasoning });
-    }
-
-    private static void AddLink(Dictionary<EventId, List<CausalLink>> dict, EventId key, CausalLink link)
+    private void AddLink(Dictionary<EventId, List<CausalLink>> dict, EventId key, CausalLink link)
     {
         if (!dict.TryGetValue(key, out var list))
         {

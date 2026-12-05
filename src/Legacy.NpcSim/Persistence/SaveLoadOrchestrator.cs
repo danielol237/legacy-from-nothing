@@ -132,13 +132,12 @@ public sealed class SaveLoadOrchestrator : ISaveLoad
         _world.Clock.SetTime(document.RealTimeSeconds);
 
         // Restore Stage 3A: World identity and sequence
-        // Note: WorldId must match the existing CausalHistory instance's WorldId
-        if (document.WorldId != Guid.Empty && _world.CausalHistory != null)
+        // Require CausalHistory system to exist before applying CHG identity metadata
+        if (document.WorldId != Guid.Empty || document.NextEventSequence > 0)
         {
+            if (_world.CausalHistory == null)
+                throw new InvalidOperationException("Save contains CHG identity metadata but no CausalHistorySystem registered");
             _world.CausalHistory.RestoreWorldId(document.WorldId);
-        }
-        if (document.NextEventSequence > 0 && _world.CausalHistory != null)
-        {
             _world.CausalHistory.RestoreNextSequence(document.NextEventSequence);
         }
 

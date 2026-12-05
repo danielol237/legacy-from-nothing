@@ -25,8 +25,8 @@ public sealed class World
         if (system == null) throw new ArgumentNullException(nameof(system));
         if (CausalHistory != null)
             throw new InvalidOperationException("CausalHistory already registered");
-        CausalHistory = system;
         RegisterSystem(system);
+        CausalHistory = system;
     }
 
     private sealed class SystemEntry
