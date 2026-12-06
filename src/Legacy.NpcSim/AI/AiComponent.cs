@@ -19,7 +19,7 @@ public sealed class AiComponent
 
     public PlanAction? CurrentAction => HasPlan ? CurrentPlan[PlanIndex] : null;
 
-    public void ClearPlan() { CurrentPlan.Clear(); PlanIndex = 0; PlanFailed = false; }
+    public void ClearPlan() { CurrentPlan.Clear(); PlanIndex = 0; }
 
     // Restore from saved state
     public void RestorePlan(List<SavedPlanAction> savedActions, int index, bool failed)

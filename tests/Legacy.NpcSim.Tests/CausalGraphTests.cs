@@ -138,7 +138,7 @@ public class CausalGraphTests
     }
 
     [Fact]
-    public void Propose_SimultaneousCauseWithHigherSequence_Rejected()
+    public void Propose_SimultaneousCauseWithHigherSequence_Accepted()
     {
         // Create first event at time 1000, sequence 0
         var first = new EventProposal
@@ -149,10 +149,11 @@ public class CausalGraphTests
             GameTimeSeconds = 1000.0,
             Summary = "First"
         };
-        _graph.Propose(first);
+        var r1 = _graph.Propose(first);
+        Assert.True(r1.Accepted);
 
         // Propose second event at same time, referencing first as cause
-        // This should work because first has sequence 0, second will have sequence 1
+        // Cause (seq 0) < Effect (seq 1), so this should be VALID
         var second = new EventProposal
         {
             IdempotencyKey = "second",
@@ -166,7 +167,7 @@ public class CausalGraphTests
             }
         };
         var result = _graph.Propose(second);
-        Assert.True(result.Accepted);
+        Assert.True(result.Accepted, result.Validation.ErrorMessage);
     }
 
     [Fact]

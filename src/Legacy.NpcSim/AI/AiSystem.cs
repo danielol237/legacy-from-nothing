@@ -26,6 +26,7 @@ public sealed class AiSystem : IWorldSystem
             {
                 npc.Ai.CurrentGoal = goal;
                 npc.Ai.ClearPlan();
+                npc.Ai.PlanFailed = false;
                 npc.Ai.CurrentPlan.AddRange(GoapPlanner.Plan(goal, npc));
             }
 

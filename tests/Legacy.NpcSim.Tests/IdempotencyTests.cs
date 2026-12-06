@@ -38,7 +38,7 @@ public class IdempotencyTests
     }
 
     [Fact]
-    public void ConflictingPayloadSameKey_ReturnsDuplicate()
+    public void ConflictingPayloadSameKey_ReturnsConflict()
     {
         var p1 = new EventProposal { IdempotencyKey = "key", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 1000, Summary = "A" };
         _graph.Propose(p1);
@@ -46,8 +46,9 @@ public class IdempotencyTests
         var p2 = new EventProposal { IdempotencyKey = "key", Significance = EventSignificance.Significant, Category = EventCategory.Economic, GameTimeSeconds = 2000, Summary = "B" };
         var r2 = _graph.Propose(p2);
 
-        Assert.True(r2.WasDuplicate);
-        Assert.Equal("A", _graph.GetEvent(r2.DuplicateOf!.Value)!.Summary);
+        Assert.False(r2.Accepted);
+        Assert.False(r2.WasDuplicate);
+        Assert.Contains("different payload", r2.Validation.ErrorMessage);
     }
 
     [Fact]

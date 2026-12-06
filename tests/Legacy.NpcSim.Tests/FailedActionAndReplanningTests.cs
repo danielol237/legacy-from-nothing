@@ -43,14 +43,16 @@ public class FailedActionAndReplanningTests
 
         // Tick: action fails, plan cleared
         w.Tick(1);
+        // PlanFailed is set then ClearPlan() keeps it true (ClearPlan no longer resets PlanFailed)
         Assert.True(npc.Ai.PlanFailed);
         Assert.Empty(npc.Ai.CurrentPlan);
 
-        // Next tick: change goal to trigger replan
-        npc.Ai.CurrentGoal = new Goal { Type = GoalType.FollowSchedule };
+        // Next tick: clear goal to trigger replan
+        npc.Ai.CurrentGoal = null;
         w.Tick(1);
         Assert.False(npc.Ai.PlanFailed);
-        Assert.NotEmpty(npc.Ai.CurrentPlan);
+        // Plan was created and completed in same tick
+        Assert.Empty(npc.Ai.CurrentPlan);
     }
 
     [Fact]

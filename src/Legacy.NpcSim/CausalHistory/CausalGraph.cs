@@ -431,7 +431,7 @@ public sealed class CausalGraph : ICausalGraph, IEventProducer
                 if (targetEvent.GameTimeSeconds > proposal.GameTimeSeconds)
                     return ValidationResult.Invalid($"Cause {link.TargetEventId} occurs after proposed event");
 
-                if (targetEvent.GameTimeSeconds == proposal.GameTimeSeconds && _timeOrderedEvents.Count > targetEvent.SequenceIndex)
+                if (targetEvent.GameTimeSeconds == proposal.GameTimeSeconds && targetEvent.SequenceIndex >= _timeOrderedEvents.Count)
                     return ValidationResult.Invalid($"Simultaneous cause has invalid sequence");
             }
         }

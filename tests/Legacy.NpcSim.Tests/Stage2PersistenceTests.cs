@@ -288,7 +288,7 @@ public class Stage2PersistenceTests
             File.WriteAllText(tmp, json);
             var r = SaveLoadService.TryLoad(tmp, out var status);
             Assert.Equal(LoadStatus.InvalidDocument, status);
-            Assert.Null(r);
+            Assert.Null(r.Document);
         }
         finally { File.Delete(tmp); }
     }
