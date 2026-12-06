@@ -70,7 +70,7 @@ public class CausalValidatorTests
         Assert.True(causeResult.Accepted);
         var badCause = causeResult.CommittedEvent!.Id;
 
-        var result = _validator.Validate(effect, CausalLink.CausedBy(causeId));
+        var result = _validator.Validate(effect, CausalLink.CausedBy(badCause));
         Assert.False(result.IsValid);
         Assert.Contains("sequence", result.ErrorMessage);
     }
