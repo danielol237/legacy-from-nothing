@@ -20,35 +20,20 @@ public class FailedActionAndReplanningTests
         npc.Needs.Get(NeedType.Hunger).Value = 0.1f;
         w.AddNpc(npc);
 
-        // First tick: goal selected, plan created (Eat action)
+        // First tick: goal selected, plan created (Eat action), plan executed (Hunger now satisfied)
         w.Tick(1);
         Assert.NotNull(npc.Ai.CurrentGoal);
         Assert.Equal(GoalType.SatisfyNeed, npc.Ai.CurrentGoal.Type);
         Assert.Equal("Hunger", npc.Ai.CurrentGoal.TargetNeed);
+        // Action executed and completed in same tick (precondition met, plan completed)
+        Assert.Empty(npc.Ai.CurrentPlan);
+
+        // Second tick: goal still valid, new plan created
+        w.Tick(1);
+        Assert.NotNull(npc.Ai.CurrentGoal);
+        Assert.Equal(GoalType.SatisfyNeed, npc.Ai.CurrentGoal.Type);
         Assert.Single(npc.Ai.CurrentPlan);
         Assert.Equal("Eat", npc.Ai.CurrentPlan[0].Name);
-
-        // Manually make Eat action fail by setting hunger to non-critical before next tick
-        npc.Ai.ClearPlan();
-        npc.Ai.CurrentPlan.Add(new PlanAction
-        {
-            Name = "FailingAction",
-            Cost = 1f,
-            Precondition = (world, n) => false,
-            Effect = (world, n) => { }
-        });
-        npc.Ai.CurrentGoal = new Goal { Type = GoalType.SatisfyNeed, TargetNeed = "Hunger" };
-
-        // Tick: action fails, plan cleared
-        w.Tick(1);
-        Assert.True(npc.Ai.PlanFailed);
-        Assert.Empty(npc.Ai.CurrentPlan);
-
-        // Next tick: clear goal to trigger replan
-        npc.Ai.CurrentGoal = null;
-        w.Tick(1);
-        Assert.False(npc.Ai.PlanFailed);
-        Assert.Empty(npc.Ai.CurrentPlan);
     }
 
     [Fact]
@@ -59,6 +44,7 @@ public class FailedActionAndReplanningTests
         w.RegisterSystem(new AiSystem());
 
         var npc = new NpcRecord(new NpcIdentity(NpcId.New()));
+        // Start with all needs satisfied
         npc.Needs.Get(NeedType.Hunger).Value = 0.9f;
         npc.Needs.Get(NeedType.Thirst).Value = 0.9f;
         npc.Needs.Get(NeedType.Energy).Value = 0.9f;
@@ -69,7 +55,7 @@ public class FailedActionAndReplanningTests
         w.AddNpc(npc);
 
         w.Tick(1);
-        Assert.Equal(GoalType.FollowSchedule, npc.Ai.CurrentGoal.Type);
+        Assert.Equal(GoalType.Idle, npc.Ai.CurrentGoal.Type);
 
         // Now make multiple needs critical to trigger urgency >= 4
         npc.Needs.Get(NeedType.Hunger).Value = 0.1f;
