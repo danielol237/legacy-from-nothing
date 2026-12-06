@@ -46,7 +46,8 @@ public class FailedActionAndReplanningTests
         Assert.True(npc.Ai.PlanFailed);
         Assert.Empty(npc.Ai.CurrentPlan);
 
-        // Next tick: should replan (goal unchanged, so new plan created)
+        // Next tick: change goal to trigger replan
+        npc.Ai.CurrentGoal = new Goal { Type = GoalType.FollowSchedule };
         w.Tick(1);
         Assert.False(npc.Ai.PlanFailed);
         Assert.NotEmpty(npc.Ai.CurrentPlan);

@@ -63,8 +63,14 @@ public class CausalGraphTests
         var result1 = _graph.Propose(proposal);
         Assert.True(result1.Accepted);
 
-        // Same idempotency key, different content
-        proposal = new EventProposal
+        // Same idempotency key, same content -> Duplicate
+        var result2 = _graph.Propose(proposal);
+        Assert.True(result2.Accepted);
+        Assert.True(result2.WasDuplicate);
+        Assert.Equal(result1.CommittedEvent!.Id, result2.DuplicateOf);
+
+        // Same idempotency key, different content -> Conflict
+        var proposal2 = new EventProposal
         {
             IdempotencyKey = "test:duplicate",
             Significance = EventSignificance.Significant,
@@ -73,11 +79,10 @@ public class CausalGraphTests
             Summary = "Second"
         };
 
-        var result2 = _graph.Propose(proposal);
-
-        Assert.True(result2.Accepted);
-        Assert.True(result2.WasDuplicate);
-        Assert.Equal(result1.CommittedEvent!.Id, result2.DuplicateOf);
+        var result3 = _graph.Propose(proposal2);
+        Assert.False(result3.Accepted);
+        Assert.False(result3.WasDuplicate);
+        Assert.Contains("different payload", result3.Validation.ErrorMessage);
     }
 
     [Fact]
@@ -244,31 +249,23 @@ public class CausalGraphTests
     [Fact]
     public void WouldCreateCycle_DetectsCycle()
     {
-        // A -> B
-        var a = new EventProposal { IdempotencyKey = "a", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 1000, Summary = "A" };
-        _graph.Propose(a);
+        // A -> B -> C
+        _graph.Propose(new EventProposal { IdempotencyKey = "a", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 1000, Summary = "A" });
+        _graph.Propose(new EventProposal { IdempotencyKey = "b", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 2000, Summary = "B", Causes = new[] { CausalLink.CausedBy(EventId.Create(_worldId, 0)) } });
+        _graph.Propose(new EventProposal { IdempotencyKey = "c", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 3000, Summary = "C", Causes = new[] { CausalLink.CausedBy(EventId.Create(_worldId, 1)) } });
 
-        var b = new EventProposal { IdempotencyKey = "b", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 2000, Summary = "B", Causes = new[] { CausalLink.CausedBy(EventId.Create(_worldId, 0)) } };
-        _graph.Propose(b);
+        // Now try to validate C causing A (would create cycle A->B->C->A)
+        var c = new HistoricalEvent.Builder()
+            .WithId(EventId.Create(_worldId, 2))
+            .WithSignificance(EventSignificance.Notable)
+            .WithCategory(EventCategory.Social)
+            .WithTime(3000, 2)
+            .WithSummary("C")
+            .Build();
 
-        // Try to add C -> A where C is caused by B (would create A->B->C->A)
-        var c = new EventProposal { IdempotencyKey = "c", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 3000, Summary = "C", Causes = new[] { CausalLink.CausedBy(EventId.Create(_worldId, 1)) } };
-        _graph.Propose(c);
-
-        // Now try to propose D that causes A (would create cycle A->B->C->D->A)
-        var d = new EventProposal
-        {
-            IdempotencyKey = "d",
-            Significance = EventSignificance.Notable,
-            Category = EventCategory.Social,
-            GameTimeSeconds = 4000,
-            Summary = "D",
-            Causes = new[] { CausalLink.CausedBy(EventId.Create(_worldId, 0)) } // D caused by A
-        };
-
-        var result = _graph.Propose(d);
-        Assert.False(result.Accepted);
-        Assert.Contains("cycle", result.Validation.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        var result = _validator.Validate(c, CausalLink.CausedBy(EventId.Create(_worldId, 0)));
+        Assert.False(result.IsValid);
+        Assert.Contains("cycle", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

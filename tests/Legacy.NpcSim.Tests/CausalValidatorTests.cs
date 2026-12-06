@@ -1,4 +1,6 @@
+using System;
 using Legacy.NpcSim.CausalHistory;
+using Legacy.NpcSim.Core;
 using Xunit;
 
 namespace Legacy.NpcSim.Tests;
@@ -48,8 +50,9 @@ public class CausalValidatorTests
             .WithSummary("Effect")
             .Build();
 
-        // Cause at 2000 (in the future)
-        var futureCause = EventId.Create(_worldId, 2);
+        // Cause at 2000 (in the future) - add to graph first
+        _graph.Propose(new EventProposal { IdempotencyKey = "future-cause", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 2000, Summary = "Future cause" });
+        var futureCause = EventId.Create(_worldId, 1);
 
         var result = _validator.Validate(effect, CausalLink.CausedBy(futureCause));
         Assert.False(result.IsValid);
@@ -68,8 +71,9 @@ public class CausalValidatorTests
             .WithSummary("Effect")
             .Build();
 
-        // Cause at same time but sequence 2 (higher = later)
-        var badCause = EventId.Create(_worldId, 2);
+        // Cause at same time but sequence 2 (higher = later) - add to graph first
+        _graph.Propose(new EventProposal { IdempotencyKey = "bad-cause", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 1000, Summary = "Bad cause" });
+        var badCause = EventId.Create(_worldId, 1);
 
         var result = _validator.Validate(effect, CausalLink.CausedBy(badCause));
         Assert.False(result.IsValid);
@@ -79,11 +83,12 @@ public class CausalValidatorTests
     [Fact]
     public void Validate_CycleDetection_ReturnsInvalid()
     {
-        // A -> B
+        // A -> B -> C
         _graph.Propose(new EventProposal { IdempotencyKey = "a", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 1000, Summary = "A" });
         _graph.Propose(new EventProposal { IdempotencyKey = "b", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 2000, Summary = "B", Causes = new[] { CausalLink.CausedBy(EventId.Create(_worldId, 0)) } });
+        _graph.Propose(new EventProposal { IdempotencyKey = "c", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 3000, Summary = "C", Causes = new[] { CausalLink.CausedBy(EventId.Create(_worldId, 1)) } });
 
-        // Try to add C that causes A (would create cycle A->B->C->A)
+        // Now try to validate C causing A (would create cycle A->B->C->A)
         var c = new HistoricalEvent.Builder()
             .WithId(EventId.Create(_worldId, 2))
             .WithSignificance(EventSignificance.Notable)
@@ -100,7 +105,10 @@ public class CausalValidatorTests
     [Fact]
     public void Validate_ConfidenceOutOfRange_ReturnsInvalid()
     {
+        // Add cause event to graph first
+        _graph.Propose(new EventProposal { IdempotencyKey = "cause", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 1000, Summary = "Cause" });
         var causeId = EventId.Create(_worldId, 0);
+
         var effect = new HistoricalEvent.Builder()
             .WithId(EventId.Create(_worldId, 1))
             .WithSignificance(EventSignificance.Notable)
@@ -117,7 +125,10 @@ public class CausalValidatorTests
     [Fact]
     public void Validate_ConfidenceNaN_ReturnsInvalid()
     {
+        // Add cause event to graph first
+        _graph.Propose(new EventProposal { IdempotencyKey = "cause", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 1000, Summary = "Cause" });
         var causeId = EventId.Create(_worldId, 0);
+
         var effect = new HistoricalEvent.Builder()
             .WithId(EventId.Create(_worldId, 1))
             .WithSignificance(EventSignificance.Notable)
@@ -134,7 +145,10 @@ public class CausalValidatorTests
     [Fact]
     public void Validate_ConfidenceInfinity_ReturnsInvalid()
     {
+        // Add cause event to graph first
+        _graph.Propose(new EventProposal { IdempotencyKey = "cause", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 1000, Summary = "Cause" });
         var causeId = EventId.Create(_worldId, 0);
+
         var effect = new HistoricalEvent.Builder()
             .WithId(EventId.Create(_worldId, 1))
             .WithSignificance(EventSignificance.Notable)
@@ -154,6 +168,8 @@ public class CausalValidatorTests
         _graph.Propose(new EventProposal { IdempotencyKey = "a", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 1000, Summary = "A" });
         var aId = EventId.Create(_worldId, 0);
 
+        // Add event B to graph first
+        _graph.Propose(new EventProposal { IdempotencyKey = "b", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 2000, Summary = "B" });
         var b = new HistoricalEvent.Builder()
             .WithId(EventId.Create(_worldId, 1))
             .WithSignificance(EventSignificance.Notable)

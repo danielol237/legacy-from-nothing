@@ -1,4 +1,6 @@
+using System;
 using Legacy.NpcSim.CausalHistory;
+using Legacy.NpcSim.Core;
 using Xunit;
 
 namespace Legacy.NpcSim.Tests;
@@ -43,9 +45,11 @@ public class WorldIdentityPersistenceTests
         var g1 = new CausalGraph(worldId);
         var r1 = g1.Propose(new EventProposal { IdempotencyKey = "key", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 1000, Summary = "A" });
         var keys = g1.IdempotencyKeys;
+        var payloads = g1.IdempotencyPayloads;
 
         var g2 = new CausalGraph(worldId);
         g2.RestoreIdempotencyKeys(keys);
+        g2.RestoreIdempotencyPayloads(payloads);
         var r2 = g2.Propose(new EventProposal { IdempotencyKey = "key", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 1000, Summary = "A" });
 
         Assert.True(r2.WasDuplicate);

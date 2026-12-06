@@ -27,8 +27,8 @@ public sealed class SaveLoadOrchestrator : ISaveLoad
             Npcs = new List<SavedNpc>(),
             Regions = new List<string>(), // placeholder for future region system
             // Stage 3A: World identity and sequence
-            WorldId = _world.CausalHistory.WorldId,
-            NextEventSequence = _world.CausalHistory.NextSequence
+            WorldId = _world.CausalHistory?.WorldId ?? Guid.Empty,
+            NextEventSequence = _world.CausalHistory?.NextSequence ?? 0
         };
 
         foreach (var npc in _world.Npcs)

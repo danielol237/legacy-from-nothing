@@ -11,8 +11,8 @@ public class SaveLoadEdgeTests
     {
         var tmp = Path.Combine(Path.GetTempPath(), "nope_" + Guid.NewGuid() + ".json");
         var r = SaveLoadService.TryLoad(tmp, out var status);
-        Assert.Equal(LoadStatus.MissingFile, status);
-        Assert.Null(r);
+            Assert.Equal(LoadStatus.MissingFile, status);
+            Assert.Null(r.Document);
     }
 
     [Fact]
@@ -24,7 +24,7 @@ public class SaveLoadEdgeTests
             File.WriteAllText(tmp, "{not json");
             var r = SaveLoadService.TryLoad(tmp, out var status);
             Assert.Equal(LoadStatus.CorruptFile, status);
-            Assert.Null(r);
+            Assert.Null(r.Document);
         }
         finally { File.Delete(tmp); }
     }
@@ -38,7 +38,7 @@ public class SaveLoadEdgeTests
             File.WriteAllText(tmp, "{\"version\":999}");
             var r = SaveLoadService.TryLoad(tmp, out var status);
             Assert.Equal(LoadStatus.UnsupportedVersion, status);
-            Assert.Null(r);
+            Assert.Null(r.Document);
         }
         finally { File.Delete(tmp); }
     }
@@ -56,7 +56,7 @@ public class SaveLoadEdgeTests
             SaveLoadService.Save(tmp, doc);
             var r = SaveLoadService.TryLoad(tmp, out var status);
             Assert.Equal(LoadStatus.InvalidDocument, status);
-            Assert.Null(r);
+            Assert.Null(r.Document);
         }
         finally { File.Delete(tmp); }
     }

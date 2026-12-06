@@ -51,11 +51,18 @@ public sealed class CausalGraph : ICausalGraph, IEventProducer
     public void LockWorldId() => _worldIdLocked = true;
 
     public IReadOnlyDictionary<string, EventId> IdempotencyKeys => _idempotencyKeys;
+    public IReadOnlyDictionary<string, string> IdempotencyPayloads => _idempotencyPayloads;
     public void RestoreIdempotencyKeys(IReadOnlyDictionary<string, EventId> keys)
     {
         _idempotencyKeys.Clear();
         foreach (var kv in keys)
             _idempotencyKeys[kv.Key] = kv.Value;
+    }
+    public void RestoreIdempotencyPayloads(IReadOnlyDictionary<string, string> payloads)
+    {
+        _idempotencyPayloads.Clear();
+        foreach (var kv in payloads)
+            _idempotencyPayloads[kv.Key] = kv.Value;
     }
 
     public EventProposalResult Propose(EventProposal proposal)
@@ -415,6 +422,18 @@ public sealed class CausalGraph : ICausalGraph, IEventProducer
         {
             if (!_events.ContainsKey(link.TargetEventId))
                 return ValidationResult.Invalid($"Causal link references non-existent event {link.TargetEventId}");
+
+            if (!_events.TryGetValue(link.TargetEventId, out var targetEvent))
+                return ValidationResult.Invalid($"Target event {link.TargetEventId} not found");
+
+            if (link.IsTemporalCausal())
+            {
+                if (targetEvent.GameTimeSeconds > proposal.GameTimeSeconds)
+                    return ValidationResult.Invalid($"Cause {link.TargetEventId} occurs after proposed event");
+
+                if (targetEvent.GameTimeSeconds == proposal.GameTimeSeconds && _timeOrderedEvents.Count > targetEvent.SequenceIndex)
+                    return ValidationResult.Invalid($"Simultaneous cause has invalid sequence");
+            }
         }
         foreach (var link in proposal.Enablers)
         {

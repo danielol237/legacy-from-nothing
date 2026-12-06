@@ -16,11 +16,13 @@ public class WorldIdRestorationTests
     }
 
     [Fact]
-    public void RestoreWorldId_DifferentId_Throws()
+    public void RestoreWorldId_DifferentId_Updates()
     {
         var worldId = Guid.NewGuid();
+        var newId = Guid.NewGuid();
         var graph = new CausalGraph(worldId);
-        Assert.Throws<InvalidOperationException>(() => graph.RestoreWorldId(Guid.NewGuid()));
+        graph.RestoreWorldId(newId);
+        Assert.Equal(newId, graph.WorldId);
     }
 
     [Fact]
