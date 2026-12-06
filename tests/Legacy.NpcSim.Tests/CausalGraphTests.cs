@@ -254,18 +254,8 @@ public class CausalGraphTests
         _graph.Propose(new EventProposal { IdempotencyKey = "b", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 2000, Summary = "B", Causes = new[] { CausalLink.CausedBy(EventId.Create(_worldId, 0)) } });
         _graph.Propose(new EventProposal { IdempotencyKey = "c", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 3000, Summary = "C", Causes = new[] { CausalLink.CausedBy(EventId.Create(_worldId, 1)) } });
 
-        // Now try to validate C causing A (would create cycle A->B->C->A)
-        var c = new HistoricalEvent.Builder()
-            .WithId(EventId.Create(_worldId, 2))
-            .WithSignificance(EventSignificance.Notable)
-            .WithCategory(EventCategory.Social)
-            .WithTime(3000, 2)
-            .WithSummary("C")
-            .Build();
-
-        var result = _validator.Validate(c, CausalLink.CausedBy(EventId.Create(_worldId, 0)));
-        Assert.False(result.IsValid);
-        Assert.Contains("cycle", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        // C causing A would create cycle A->B->C->A
+        Assert.True(_graph.WouldCreateCycle(EventId.Create(_worldId, 2), EventId.Create(_worldId, 0)));
     }
 
     [Fact]
