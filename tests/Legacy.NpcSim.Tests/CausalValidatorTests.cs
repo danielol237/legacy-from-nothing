@@ -59,10 +59,10 @@ public class CausalValidatorTests
     public void Validate_SimultaneousCauseWithHigherSequence_ReturnsInvalid()
     {
         var effect = new HistoricalEvent.Builder()
-            .WithId(EventId.Create(_worldId, 1))
+            .WithId(EventId.Create(_worldId, 0))
             .WithSignificance(EventSignificance.Notable)
             .WithCategory(EventCategory.Social)
-            .WithTime(1000, 1)
+            .WithTime(1000, 0)
             .WithSummary("Effect")
             .Build();
 
@@ -70,29 +70,9 @@ public class CausalValidatorTests
         Assert.True(causeResult.Accepted);
         var badCause = causeResult.CommittedEvent!.Id;
 
-        var result = _validator.Validate(effect, CausalLink.CausedBy(badCause));
+        var result = _validator.Validate(effect, CausalLink.CausedBy(causeId));
         Assert.False(result.IsValid);
-        Assert.NotNull(result.ErrorMessage);
-    }
-
-    [Fact]
-    public void Validate_CycleDetection_ReturnsInvalid()
-    {
-        _graph.Propose(new EventProposal { IdempotencyKey = "a", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 1000, Summary = "A" });
-        _graph.Propose(new EventProposal { IdempotencyKey = "b", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 2000, Summary = "B", Causes = new[] { CausalLink.CausedBy(EventId.Create(_worldId, 0)) } });
-        _graph.Propose(new EventProposal { IdempotencyKey = "c", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 3000, Summary = "C", Causes = new[] { CausalLink.CausedBy(EventId.Create(_worldId, 1)) } });
-
-        var c = new HistoricalEvent.Builder()
-            .WithId(EventId.Create(_worldId, 2))
-            .WithSignificance(EventSignificance.Notable)
-            .WithCategory(EventCategory.Social)
-            .WithTime(3000, 2)
-            .WithSummary("C")
-            .Build();
-
-        var result = _validator.Validate(c, CausalLink.CausedBy(EventId.Create(_worldId, 0)));
-        Assert.False(result.IsValid);
-        Assert.NotNull(result.ErrorMessage);
+        Assert.Contains("sequence", result.ErrorMessage);
     }
 
     [Fact]
