@@ -58,17 +58,18 @@ public class CausalValidatorTests
     [Fact]
     public void Validate_SimultaneousCauseWithHigherSequence_ReturnsInvalid()
     {
-        var effect = new HistoricalEvent.Builder()
-            .WithId(EventId.Create(_worldId, 1))
-            .WithSignificance(EventSignificance.Notable)
-            .WithCategory(EventCategory.Social)
-            .WithTime(1000, 1)
-            .WithSummary("Effect")
-            .Build();
-
+        // Cause at 1000, sequence 1 (comes AFTER effect at seq 0)
         var causeResult = _graph.Propose(new EventProposal { IdempotencyKey = "bad-cause", Significance = EventSignificance.Notable, Category = EventCategory.Social, GameTimeSeconds = 1000, Summary = "Bad cause" });
         Assert.True(causeResult.Accepted);
         var badCause = causeResult.CommittedEvent!.Id;
+
+        var effect = new HistoricalEvent.Builder()
+            .WithId(EventId.Create(_worldId, 0))
+            .WithSignificance(EventSignificance.Notable)
+            .WithCategory(EventCategory.Social)
+            .WithTime(1000, 0)
+            .WithSummary("Effect")
+            .Build();
 
         var result = _validator.Validate(effect, CausalLink.CausedBy(badCause));
         Assert.False(result.IsValid);

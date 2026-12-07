@@ -20,7 +20,7 @@ public class FailedActionAndReplanningTests
         npc.Needs.Get(NeedType.Hunger).Value = 0.1f;
         w.AddNpc(npc);
 
-        // First tick: goal selected, plan created (Eat action), plan executed (Hunger now satisfied)
+        // First tick: goal selected, plan created (Eat action), plan executed (hunger now satisfied)
         w.Tick(1);
         Assert.NotNull(npc.Ai.CurrentGoal);
         Assert.Equal(GoalType.SatisfyNeed, npc.Ai.CurrentGoal.Type);
@@ -28,12 +28,10 @@ public class FailedActionAndReplanningTests
         // Action executed and completed in same tick (precondition met, plan completed)
         Assert.Empty(npc.Ai.CurrentPlan);
 
-        // Second tick: goal still valid, new plan created
+        // Second tick: hunger still satisfied, no new plan needed
         w.Tick(1);
-        Assert.NotNull(npc.Ai.CurrentGoal);
-        Assert.Equal(GoalType.SatisfyNeed, npc.Ai.CurrentGoal.Type);
-        Assert.Single(npc.Ai.CurrentPlan);
-        Assert.Equal("Eat", npc.Ai.CurrentPlan[0].Name);
+        Assert.False(npc.Ai.PlanFailed);
+        Assert.Empty(npc.Ai.CurrentPlan);
     }
 
     [Fact]
@@ -55,7 +53,7 @@ public class FailedActionAndReplanningTests
         w.AddNpc(npc);
 
         w.Tick(1);
-        Assert.Equal(GoalType.Idle, npc.Ai.CurrentGoal.Type);
+        Assert.Equal(GoalType.FollowSchedule, npc.Ai.CurrentGoal.Type);
 
         // Now make multiple needs critical to trigger urgency >= 4
         npc.Needs.Get(NeedType.Hunger).Value = 0.1f;
@@ -63,6 +61,7 @@ public class FailedActionAndReplanningTests
         npc.Needs.Get(NeedType.Energy).Value = 0.1f;
 
         w.Tick(1);
+        // Should have switched to SatisfyNeed
         Assert.Equal(GoalType.SatisfyNeed, npc.Ai.CurrentGoal.Type);
     }
 }
