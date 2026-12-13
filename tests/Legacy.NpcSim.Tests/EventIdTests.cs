@@ -1,5 +1,4 @@
 using Legacy.NpcSim.CausalHistory;
-using Legacy.NpcSim.Core;
 using Xunit;
 
 namespace Legacy.NpcSim.Tests;
@@ -25,8 +24,8 @@ public class EventIdTests
     [Fact]
     public void CompareTo_OrdersByWorldIdThenSequence()
     {
-        var w1 = Guid.NewGuid();
-        var w2 = Guid.NewGuid();
+        var w1 = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var w2 = Guid.Parse("00000000-0000-0000-0000-000000000002");
         var id1 = EventId.Create(w1, 10);
         var id2 = EventId.Create(w1, 5);
         var id3 = EventId.Create(w2, 1);
