@@ -30,7 +30,7 @@ public sealed class CausalValidator
             {
                 // Simultaneous: use deterministic sequence index
                 if (targetEvent.SequenceIndex >= sourceEvent.SequenceIndex)
-                    return ValidationResult.Invalid($"Simultaneous cause {sourceEvent.Id} has sequence index >= effect {targetEvent.Id}");
+                    return ValidationResult.Invalid($"Simultaneous cause {targetEvent.Id} has sequence index >= effect {targetEvent.Id}");
             }
         }
 
