@@ -29,8 +29,8 @@ public sealed class CausalValidator
             if (targetEvent.GameTimeSeconds == sourceEvent.GameTimeSeconds)
             {
                 // Simultaneous: use deterministic sequence index
-                if (targetEvent.SequenceIndex >= sourceEvent.SequenceIndex)
-                    return ValidationResult.Invalid($"Simultaneous cause {targetEvent.Id} has sequence index >= effect {sourceEvent.Id}");
+                if (sourceEvent.SequenceIndex >= targetEvent.SequenceIndex)
+                    return ValidationResult.Invalid($"Simultaneous cause {sourceEvent.Id} has sequence index >= effect {targetEvent.Id}");
             }
         }
 
