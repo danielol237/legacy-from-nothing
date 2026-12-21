@@ -51,8 +51,8 @@ public sealed class NpcSchedule
             if (Enum.TryParse<ActivityType>(a, out var act))
                 list.Add(act);
         }
-        // Stack is LIFO, so push in reverse to maintain bottom-to-top order
-        for (int i = list.Count - 1; i >= 0; i--)
+        // The serialized list is bottom-to-top, so pushing in order restores the same top item.
+        for (int i = 0; i < list.Count; i++)
             TaskStack.Push(list[i]);
     }
 }
