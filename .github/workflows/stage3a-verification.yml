@@ -52,14 +52,14 @@ jobs:
             -c Release \
             --no-build \
             --logger "trx;LogFileName=stage3a.trx" \
-            --results-directory ./.test-results
+            --results-directory ./test-results
 
       - name: Verify TRX report exists
         id: verify_trx
         if: always() && steps.tests.outcome != 'skipped'
         shell: bash
         run: |
-          if ! find ./.test-results -type f -name '*.trx' -print -quit 2>/dev/null | grep -q .; then
+          if ! find ./test-results -type f -name '*.trx' -print -quit 2>/dev/null | grep -q .; then
             echo "Tests ran but no TRX report was produced." >&2
             exit 1
           fi
@@ -69,6 +69,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: stage3a-trx
-          path: ./.test-results/**/*.trx
+          path: ./test-results/**/*.trx
           if-no-files-found: error
           retention-days: 30
