@@ -30,7 +30,8 @@ public sealed class CausalValidator
             {
                 // Simultaneous: use deterministic sequence index
                 if (sourceEvent.SequenceIndex >= targetEvent.SequenceIndex)
-                return ValidationResult.Invalid($"Simultaneous cause {sourceEvent.Id} has sequence index >= effect {targetEvent.Id}");
+                    return ValidationResult.Invalid($"Simultaneous cause {targetEvent.Id} has sequence index >= effect {sourceEvent.Id}");
+            }
         }
 
         // 2. Cycle detection for causal edges
