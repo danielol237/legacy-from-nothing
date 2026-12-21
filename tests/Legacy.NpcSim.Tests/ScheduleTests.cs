@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Legacy.NpcSim.Schedule;
 using Xunit;
 
@@ -29,5 +30,23 @@ public class ScheduleTests
         s.PushTask(ActivityType.Work);
         Assert.True(s.TryPopTask(out var a));
         Assert.Equal(ActivityType.Work, a);
+    }
+
+    [Fact]
+    public void ActivityType_SerializesAsStringAndRoundTrips()
+    {
+        var block = new ScheduleBlock
+        {
+            Activity = ActivityType.Work,
+            StartSecondOfDay = 28800,
+            EndSecondOfDay = 57600
+        };
+
+        var json = JsonSerializer.Serialize(block);
+        Assert.Contains("\"Activity\":\"Work\"", json);
+
+        var restored = JsonSerializer.Deserialize<ScheduleBlock>(json);
+        Assert.NotNull(restored);
+        Assert.Equal(ActivityType.Work, restored.Activity);
     }
 }
