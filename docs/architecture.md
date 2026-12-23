@@ -11,7 +11,11 @@ Four distinct layers, each owned by `Memory/` but with separate stores and updat
 
 ### Implementation status at Stage 3A baseline
 
-Only the episodic-memory foundation is implemented so far. `Memory/EpisodicMemory.cs` stores an immutable provenance tag and experience factors. `MemorySalience` combines emotional intensity, personal relevance, repetition, recency and consequences. `EpisodicMemoryStore` provides per-NPC hot storage, salience-ordered recall and soft-cap eviction that protects explicitly marked memories. Emotional, semantic and relationship memory layers, memory consolidation, social propagation and AI integration remain unimplemented. The table above is the intended architecture, not a claim that all four layers are present.
+The episodic layer stores immutable provenance and experience factors, plus optional situation, target, location and valence context. `MemorySalience` combines emotional intensity, personal relevance, repetition, recency and consequences. `EpisodicMemoryStore` provides per-NPC hot storage, salience-ordered recall and soft-cap eviction that protects explicitly marked memories.
+
+`AI/MemoryAwareSocialDecision` is the first consumer. It matches memories to a current person/place/situation, decays confidence over simulation time, weights evidence by provenance and combines the result with personality to produce an `Avoid`, `Observe` or `Engage` response. Experienced events are treated as known experience, inferred and sufficiently confident told events as beliefs, and uncertain told or misremembered events as suspicions. `AiSystem` refreshes this response when the opportunity changes, memory contents change or one simulation hour passes. It does not yet feed a relationship store or persist these new fields through save/load.
+
+Emotional, semantic and relationship memory layers, memory consolidation, social propagation and relationship development remain unimplemented. The table above is the intended architecture, not a claim that all four layers are present.
 
 ## Memory Provenance
 

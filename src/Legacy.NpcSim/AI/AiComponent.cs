@@ -14,6 +14,10 @@ public sealed class AiComponent
     public List<PlanAction> CurrentPlan { get; } = new();
     public int PlanIndex { get; set; }
     public bool PlanFailed { get; set; }
+    public SocialDecision? LastSocialDecision { get; set; }
+    public SocialDecisionContext? LastSocialContext { get; set; }
+    public double LastSocialEvaluationSimHours { get; set; } = double.NegativeInfinity;
+    public long LastSocialMemoryRevision { get; set; } = -1;
 
     public bool HasPlan => PlanIndex < CurrentPlan.Count;
 

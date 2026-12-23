@@ -11,6 +11,7 @@ public sealed class EpisodicMemoryStore
     private readonly IReadOnlyList<EpisodicMemory> _memoryView;
 
     public int Capacity { get; }
+    public long Revision { get; private set; }
     public IReadOnlyList<EpisodicMemory> Memories => _memoryView;
 
     public EpisodicMemoryStore(int capacity)
@@ -27,7 +28,11 @@ public sealed class EpisodicMemoryStore
         if (!_ids.Add(memory.Id)) throw new InvalidOperationException($"Memory '{memory.Id}' already exists.");
 
         _memories.Add(memory);
-        if (_memories.Count <= Capacity) return true;
+        if (_memories.Count <= Capacity)
+        {
+            Revision++;
+            return true;
+        }
 
         var victim = _memories
             .Where(item => !item.Protected)
@@ -35,10 +40,16 @@ public sealed class EpisodicMemoryStore
             .ThenBy(item => item.OccurredAtSimHours)
             .FirstOrDefault();
 
-        if (victim is null) return true;
+        if (victim is null)
+        {
+            Revision++;
+            return true;
+        }
         _memories.Remove(victim);
         _ids.Remove(victim.Id);
-        return !ReferenceEquals(victim, memory);
+        bool retained = !ReferenceEquals(victim, memory);
+        if (retained) Revision++;
+        return retained;
     }
 
     public IReadOnlyList<EpisodicMemory> Recall(double nowSimHours, int limit)

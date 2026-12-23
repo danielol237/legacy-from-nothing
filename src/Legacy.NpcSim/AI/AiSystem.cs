@@ -20,6 +20,27 @@ public sealed class AiSystem : IWorldSystem
             // Ensure AI component is initialized
             npc.Ai ??= new AiComponent();
 
+            if (npc.CurrentSocialOpportunity is { } socialContext)
+            {
+                double nowSimHours = world.Clock.GameTimeSeconds / 3600d;
+                bool contextChanged = !Equals(npc.Ai.LastSocialContext, socialContext);
+                bool memoriesChanged = npc.Ai.LastSocialMemoryRevision != npc.Memories.Revision;
+                if (contextChanged || memoriesChanged || nowSimHours - npc.Ai.LastSocialEvaluationSimHours >= 1d)
+                {
+                    npc.Ai.LastSocialDecision = MemoryAwareSocialDecision.Decide(npc.Memories, npc.Personality, socialContext, nowSimHours);
+                    npc.Ai.LastSocialContext = socialContext;
+                    npc.Ai.LastSocialEvaluationSimHours = nowSimHours;
+                    npc.Ai.LastSocialMemoryRevision = npc.Memories.Revision;
+                }
+            }
+            else
+            {
+                npc.Ai.LastSocialDecision = null;
+                npc.Ai.LastSocialContext = null;
+                npc.Ai.LastSocialEvaluationSimHours = double.NegativeInfinity;
+                npc.Ai.LastSocialMemoryRevision = -1;
+            }
+
             // Goal selection
             var goal = UtilityGoalSelector.Select(npc);
             if (npc.Ai.CurrentGoal is null || npc.Ai.CurrentGoal.Type != goal.Type || npc.Ai.CurrentGoal.TargetNeed != goal.TargetNeed)
