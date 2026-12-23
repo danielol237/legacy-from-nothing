@@ -18,6 +18,9 @@ public sealed class AiComponent
     public SocialDecisionContext? LastSocialContext { get; set; }
     public double LastSocialEvaluationSimHours { get; set; } = double.NegativeInfinity;
     public long LastSocialMemoryRevision { get; set; } = -1;
+    public SocialActionKind LastSocialAction { get; set; }
+    public string? LastSocialActionTargetId { get; set; }
+    public long SocialActionCount { get; set; }
 
     public bool HasPlan => PlanIndex < CurrentPlan.Count;
 

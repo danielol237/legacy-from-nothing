@@ -1,9 +1,11 @@
 using Legacy.NpcSim.Identity;
 using Legacy.NpcSim.Memory;
+using Legacy.NpcSim.Social;
 
 namespace Legacy.NpcSim.AI;
 
 public enum SocialResponse { Avoid, Observe, Engage }
+public enum SocialActionKind { None, Approach, ObserveNearby, MaintainDistance, Interact, Decline }
 public enum EpistemicStatus { KnownExperience, Belief, Suspected }
 
 public sealed record SocialDecisionContext(string SituationTag, string? TargetId, string? LocationId);
@@ -24,7 +26,8 @@ public static class MemoryAwareSocialDecision
         EpisodicMemoryStore memories,
         NpcPersonality personality,
         SocialDecisionContext context,
-        double nowSimHours)
+        double nowSimHours,
+        RelationshipDimensions? relationship = null)
     {
         ArgumentNullException.ThrowIfNull(memories);
         ArgumentNullException.ThrowIfNull(personality);
@@ -65,6 +68,11 @@ public static class MemoryAwareSocialDecision
         float baseline = (personality.Extraversion - 0.5f) * 0.20f
                        + (personality.Agreeableness - 0.5f) * 0.12f
                        + (personality.Openness - 0.5f) * 0.08f;
+        if (relationship is not null)
+            baseline += (relationship.Trust - 0.5f) * 0.10f
+                      + relationship.Affection * 0.08f
+                      - relationship.Resentment * 0.12f
+                      - relationship.Rivalry * 0.04f;
         float appraisal = baseline + rememberedValence * evidenceStrength * 0.72f
                         - personality.Neuroticism * rememberedRisk * evidenceStrength * 0.38f;
 
