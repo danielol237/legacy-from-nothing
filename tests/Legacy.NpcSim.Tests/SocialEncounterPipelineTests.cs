@@ -28,7 +28,6 @@ public class SocialEncounterPipelineTests
     }
 
     [Fact]
-    [Fact]
     public void DifferentHistoriesProduceDifferentActionsTowardTheSameNearbyPerson()
     {
         var welcoming = Npc(0, 0);
@@ -47,6 +46,8 @@ public class SocialEncounterPipelineTests
         Assert.NotEqual(SocialActionKind.MaintainDistance, welcoming.Ai.LastSocialAction);
         Assert.Equal(SocialActionKind.MaintainDistance, cautious.Ai.LastSocialAction);
     }
+
+    [Fact]
     public void CautiousNpcChangesActionAfterPositiveExperienceIsAdded()
     {
         var learner = Npc(0, 0);
