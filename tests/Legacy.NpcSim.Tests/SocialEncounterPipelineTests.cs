@@ -28,6 +28,25 @@ public class SocialEncounterPipelineTests
     }
 
     [Fact]
+    [Fact]
+    public void DifferentHistoriesProduceDifferentActionsTowardTheSameNearbyPerson()
+    {
+        var welcoming = Npc(0, 0);
+        var cautious = Npc(2, 0);
+        var sharedPerson = Npc(1, 0);
+        Remember(welcoming, sharedPerson, 1f, MemoryProvenance.Experienced, "good-history");
+        Remember(cautious, sharedPerson, -1f, MemoryProvenance.Experienced, "bad-history");
+        var world = WorldWith(welcoming, cautious, sharedPerson);
+
+        world.Tick(0);
+
+        Assert.Equal(sharedPerson.StableId, welcoming.CurrentSocialOpportunity?.TargetId);
+        Assert.Equal(sharedPerson.StableId, cautious.CurrentSocialOpportunity?.TargetId);
+        Assert.Equal(SocialResponse.Engage, welcoming.Ai.LastSocialDecision?.Response);
+        Assert.Equal(SocialResponse.Avoid, cautious.Ai.LastSocialDecision?.Response);
+        Assert.NotEqual(SocialActionKind.MaintainDistance, welcoming.Ai.LastSocialAction);
+        Assert.Equal(SocialActionKind.MaintainDistance, cautious.Ai.LastSocialAction);
+    }
     public void CautiousNpcChangesActionAfterPositiveExperienceIsAdded()
     {
         var learner = Npc(0, 0);
