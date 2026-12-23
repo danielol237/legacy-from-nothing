@@ -9,6 +9,10 @@ Four distinct layers, each owned by `Memory/` but with separate stores and updat
 3. **Semantic** — generalized facts and beliefs ("the bridge is unsafe", "wolves hunt at night"). Derived from episodic + inference; can be wrong.
 4. **Relationship** — per-other-NPC bond state (affinity, obligation, rivalry, kinship). Persists across distance.
 
+### Implementation status at Stage 3A baseline
+
+Only the episodic-memory foundation is implemented so far. `Memory/EpisodicMemory.cs` stores an immutable provenance tag and experience factors. `MemorySalience` combines emotional intensity, personal relevance, repetition, recency and consequences. `EpisodicMemoryStore` provides per-NPC hot storage, salience-ordered recall and soft-cap eviction that protects explicitly marked memories. Emotional, semantic and relationship memory layers, memory consolidation, social propagation and AI integration remain unimplemented. The table above is the intended architecture, not a claim that all four layers are present.
+
 ## Memory Provenance
 
 Every memory record carries a `Provenance` tag:

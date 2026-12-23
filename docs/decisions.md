@@ -1,6 +1,6 @@
 # Approved Architectural Decisions
 
-Status: Approved. No implementation yet. Source code untouched.
+Status: Approved. Implementation is being added incrementally. The initial episodic-memory slice is implemented in `src/Legacy.NpcSim/Memory/`. Other decisions remain architectural guidance until their corresponding systems are built and verified.
 
 ## Memory
 

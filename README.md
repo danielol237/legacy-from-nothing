@@ -36,6 +36,6 @@ dotnet build src/Legacy.NpcSim/Legacy.NpcSim.csproj
 dotnet test  tests/Legacy.NpcSim.Tests/Legacy.NpcSim.Tests.csproj
 ```
 
-## Status
+## Current implementation status
 
-Skeleton only. Implementation pending.
+The repository is an early engine-independent prototype. Core time, identity, needs, schedule, utility/GOAP-lite decisions, persistence and causal-history code exist with a substantial test suite. The four-layer memory, social, lifecycle and economy designs are not complete implementations. The first concrete memory slice currently provides immutable provenance on episodic records, five-factor salience, recall ordering and soft-cap eviction with protected memories. Emotional, semantic and relationship memory stores, social propagation and behavioural integration remain future work.
