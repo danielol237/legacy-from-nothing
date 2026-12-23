@@ -15,6 +15,7 @@ public class MemoryDrivenDecisionTests
     {
         var open = NewNpc("open");
         var wary = NewNpc("wary");
+        AddMemory(open, "reliable-friend", MemoryProvenance.Experienced, 1f, 0, target: "npc-b", situation: "community_meeting");
         AddMemory(wary, "betrayal", MemoryProvenance.Experienced, -1f, 0, target: "npc-b", situation: "community_meeting");
 
         Assert.Equal(SocialResponse.Engage, MemoryAwareSocialDecision.Decide(open.Memories, open.Personality, Meeting, 0).Response);
