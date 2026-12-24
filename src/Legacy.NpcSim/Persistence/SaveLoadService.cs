@@ -6,6 +6,7 @@ using Legacy.NpcSim.Core;
 using Legacy.NpcSim.Schedule;
 using Legacy.NpcSim.Memory;
 using Legacy.NpcSim.AI;
+using Legacy.NpcSim.Social;
 
 namespace Legacy.NpcSim.Persistence;
 
