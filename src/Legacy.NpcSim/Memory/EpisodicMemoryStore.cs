@@ -21,6 +21,13 @@ public sealed class EpisodicMemoryStore
         _memoryView = _memories.AsReadOnly();
     }
 
+    public void Clear()
+    {
+        _memories.Clear();
+        _ids.Clear();
+        Revision++;
+    }
+
     public bool Add(EpisodicMemory memory, double nowSimHours)
     {
         ArgumentNullException.ThrowIfNull(memory);

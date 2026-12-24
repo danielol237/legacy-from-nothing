@@ -6,6 +6,7 @@ namespace Legacy.NpcSim.AI;
 
 public enum SocialResponse { Avoid, Observe, Engage }
 public enum SocialActionKind { None, Approach, ObserveNearby, MaintainDistance, Interact, Decline }
+public enum SocialContactState { None, Initiated, Accepted, Hesitated, Rejected, Ignored, Withdrawn }
 public enum EpistemicStatus { KnownExperience, Belief, Suspected }
 
 public sealed record SocialDecisionContext(string SituationTag, string? TargetId, string? LocationId);
@@ -71,6 +72,10 @@ public static class MemoryAwareSocialDecision
         if (relationship is not null)
             baseline += (relationship.Trust - 0.5f) * 0.10f
                       + relationship.Affection * 0.08f
+                      + (relationship.Familiarity - 0.25f) * 0.04f
+                      + (relationship.Respect - 0.5f) * 0.04f
+                      + relationship.Admiration * 0.03f
+                      + relationship.Dependence * 0.03f
                       - relationship.Resentment * 0.12f
                       - relationship.Rivalry * 0.04f;
         float appraisal = baseline + rememberedValence * evidenceStrength * 0.72f

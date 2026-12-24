@@ -13,6 +13,7 @@ public sealed class World
     private long _nextSequence;
 
     public WorldClock Clock { get; } = new();
+    public bool IsOfflineAdvance { get; private set; }
     public IReadOnlyList<NpcRecord> Npcs => _npcs;
 
     /// <summary>Stage 3A Causal History System (optional).</summary>
@@ -84,6 +85,25 @@ public sealed class World
         _npcs.Add(npc);
     }
 
+    /// <summary>Atomically replace the roster during snapshot restoration.</summary>
+    public void ReplaceNpcRoster(IEnumerable<NpcRecord> npcs)
+    {
+        ArgumentNullException.ThrowIfNull(npcs);
+        if (_isTicking) throw new InvalidOperationException("Cannot replace the NPC roster during an active tick");
+        var replacement = npcs.ToList();
+        var ids = new HashSet<NpcId>();
+        foreach (var npc in replacement)
+        {
+            if (npc is null || npc.Identity is null || !npc.Identity.Id.IsValid)
+                throw new ArgumentException("Every NPC must have a valid identity.", nameof(npcs));
+            if (!Enum.IsDefined(typeof(SimulationTier), npc.Tier))
+                throw new ArgumentException("NPC has an invalid simulation tier.", nameof(npcs));
+            if (!ids.Add(npc.Identity.Id)) throw new InvalidOperationException($"Duplicate NPC id {npc.Identity.Id}.");
+        }
+        _npcs.Clear();
+        _npcs.AddRange(replacement);
+    }
+
     public void Tick(double realDeltaSeconds)
     {
         _isTicking = true;
@@ -108,5 +128,18 @@ public sealed class World
                 SortSystems();
             }
         }
+    }
+
+    /// <summary>
+    /// Advance the world clock by real elapsed time after an application pause. Systems receive
+    /// the complete elapsed interval once, so time-based state can update without replaying frames.
+    /// Systems that represent visible presentation should suppress movement during this call.
+    /// </summary>
+    public void AdvanceOffline(double elapsedRealSeconds)
+    {
+        if (_isTicking) throw new InvalidOperationException("Cannot begin offline advance during an active tick");
+        IsOfflineAdvance = true;
+        try { Tick(elapsedRealSeconds); }
+        finally { IsOfflineAdvance = false; }
     }
 }

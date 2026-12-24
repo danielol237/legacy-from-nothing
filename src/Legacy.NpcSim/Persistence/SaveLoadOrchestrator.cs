@@ -5,6 +5,8 @@ using Legacy.NpcSim.Identity;
 using Legacy.NpcSim.Needs;
 using Legacy.NpcSim.Schedule;
 using Legacy.NpcSim.AI;
+using Legacy.NpcSim.Memory;
+using Legacy.NpcSim.Social;
 
 namespace Legacy.NpcSim.Persistence;
 
@@ -88,6 +90,43 @@ public sealed class SaveLoadOrchestrator : ISaveLoad
                 PlanIndex = npc.Ai.PlanIndex,
                 PlanFailed = npc.Ai.PlanFailed
             };
+            saved.PositionX = npc.Position.X;
+            saved.PositionY = npc.Position.Y;
+            saved.LocationId = npc.LocationId;
+            saved.CurrentActivity = npc.CurrentActivity;
+            saved.SociallyAvailable = npc.SociallyAvailable;
+            saved.SocialInteractionReadyAtSimHours = npc.SocialInteractionReadyAtSimHours;
+            saved.LastSocialContactState = (int)npc.Ai.LastSocialContactState;
+            saved.SocialActionCount = npc.Ai.SocialActionCount;
+            saved.LastSocialIntent = npc.Ai.LastSocialIntent is { } intent ? (int)intent : null;
+            saved.LastSocialOutcome = npc.Ai.LastSocialOutcome is { } outcome ? (int)outcome : null;
+
+            foreach (var memory in npc.Memories.Memories)
+                saved.Memories.Add(new SavedMemory
+                {
+                    Id = memory.Id, Summary = memory.Summary, Provenance = (int)memory.Provenance,
+                    OccurredAtSimHours = memory.OccurredAtSimHours, EmotionalIntensity = memory.EmotionalIntensity,
+                    PersonalRelevance = memory.PersonalRelevance, RepetitionCount = memory.RepetitionCount,
+                    ConsequenceMagnitude = memory.ConsequenceMagnitude, Protected = memory.Protected,
+                    SituationTag = memory.SituationTag, TargetId = memory.TargetId, LocationId = memory.LocationId,
+                    Valence = memory.Valence, Confidence = memory.Confidence
+                });
+            foreach (var pair in npc.Relationships.Entries)
+            {
+                var relation = pair.Value;
+                saved.Relationships.Add(new SavedRelationship
+                {
+                    TargetId = pair.Key, Trust = relation.Trust, Familiarity = relation.Familiarity,
+                    Affection = relation.Affection, Respect = relation.Respect, Resentment = relation.Resentment,
+                    Admiration = relation.Admiration, Dependence = relation.Dependence, Rivalry = relation.Rivalry,
+                    LastInteractionSimHours = relation.LastInteractionSimHours,
+                    MeaningfulInteractionCount = relation.MeaningfulInteractionCount
+                });
+            }
+            foreach (var habit in npc.Habits.All)
+                saved.Habits.Add(new SavedHabit { Action = habit.Action, Context = habit.Context,
+                    Strength = habit.Strength, Reinforcements = habit.Reinforcements,
+                    LastUpdatedSimHours = habit.LastUpdatedSimHours });
 
             // Daily routine
             foreach (var block in npc.Schedule.DailyRoutine)
@@ -171,6 +210,9 @@ public sealed class SaveLoadOrchestrator : ISaveLoad
             }
 
             // Restore identity
+            npc.Identity.GivenName = saved.GivenName;
+            npc.Identity.FamilyName = saved.FamilyName;
+            npc.Identity.Species = saved.Species;
             npc.Appearance.Height = saved.Height;
             npc.Appearance.Build = saved.Build;
             npc.Appearance.Palette = saved.Palette;
@@ -182,6 +224,33 @@ public sealed class SaveLoadOrchestrator : ISaveLoad
             npc.Personality.Neuroticism = saved.Neuroticism;
 
             npc.Tier = (SimulationTier)saved.Tier;
+            npc.Position = new System.Numerics.Vector2(saved.PositionX, saved.PositionY);
+            npc.LocationId = saved.LocationId;
+            npc.CurrentActivity = saved.CurrentActivity;
+            npc.SociallyAvailable = saved.SociallyAvailable;
+            npc.SocialInteractionReadyAtSimHours = saved.SocialInteractionReadyAtSimHours;
+            npc.Ai.LastSocialContactState = (SocialContactState)saved.LastSocialContactState;
+            npc.Ai.SocialActionCount = saved.SocialActionCount;
+            npc.Ai.LastSocialIntent = saved.LastSocialIntent is { } intent ? (SocialIntent)intent : null;
+            npc.Ai.LastSocialOutcome = saved.LastSocialOutcome is { } outcome ? (SocialOutcomeKind)outcome : null;
+
+            npc.Memories.Clear();
+            foreach (var memory in saved.Memories)
+                npc.Memories.Add(new EpisodicMemory(memory.Id, memory.Summary, (MemoryProvenance)memory.Provenance,
+                    memory.OccurredAtSimHours, memory.EmotionalIntensity, memory.PersonalRelevance,
+                    memory.RepetitionCount, memory.ConsequenceMagnitude, memory.Protected,
+                    memory.SituationTag, memory.TargetId, memory.LocationId, memory.Valence, memory.Confidence),
+                    document.GameTimeSeconds / 3600d);
+            npc.Relationships.Clear();
+            foreach (var relation in saved.Relationships)
+                npc.Relationships.GetOrCreate(relation.TargetId).Restore(relation.Trust, relation.Familiarity,
+                    relation.Affection, relation.Respect, relation.Resentment, relation.Admiration,
+                    relation.Dependence, relation.Rivalry, relation.LastInteractionSimHours,
+                    relation.MeaningfulInteractionCount);
+            npc.Habits.Clear();
+            foreach (var habit in saved.Habits)
+                npc.Habits.Restore(habit.Action, habit.Context, habit.Strength, habit.Reinforcements,
+                    habit.LastUpdatedSimHours);
 
             // Restore all seven needs
             npc.Needs.Get(NeedType.Hunger).Value = saved.Hunger;
@@ -244,5 +313,8 @@ public sealed class SaveLoadOrchestrator : ISaveLoad
 
             npc.Ai.RestorePlan(saved.CurrentPlan, saved.PlanIndex, saved.PlanFailed);
         }
+
+        var restoredIds = document.Npcs.Select(saved => saved.Id).ToHashSet(StringComparer.Ordinal);
+        _world.ReplaceNpcRoster(_world.Npcs.Where(npc => restoredIds.Contains(npc.StableId)));
     }
 }

@@ -22,7 +22,7 @@ compiled and tested on the device and later dropped into a Unity 6 project as a 
 
 ## Design constraints
 
-- Deterministic, fixed-timestep tick loop for reproducibility.
+- Deterministic world clock at 24 in-game hours per real hour, with bounded social movement catch-up.
 - Data-oriented NPC state behind interfaces; no engine types.
 - O(N) per system; pooled collections; no per-NPC allocations in hot paths.
 - Target: hundreds of unique NPCs.
@@ -38,4 +38,6 @@ dotnet test  tests/Legacy.NpcSim.Tests/Legacy.NpcSim.Tests.csproj
 
 ## Current implementation status
 
-The repository is an early engine-independent prototype. Core time, identity, needs, schedule, utility/GOAP-lite decisions, persistence and causal-history code exist with a substantial test suite. The first memory-driven social decision slice matches episodic history to people, places and situations, weights evidence by provenance and confidence, and returns avoid, observe or engage responses. `AiSystem` refreshes the response when context or memory changes and at a coarse simulation cadence. The emotional, semantic and relationship layers, relationship evolution, and persistence of memory state remain incomplete.
+The repository is an engine-independent NPC intelligence prototype. Core time, identity, needs, schedule, utility/GOAP-lite planning, versioned persistence and causal-history code coexist with memory-aware social simulation. Local spatial discovery gathers several candidates, appraisals drive independent contact initiation and response, outcomes form perspective-specific memories, directional relationship dimensions evolve, and contextual social-visit habits reinforce or weaken. Save format v4 persists NPC state, memories, relationships, habits, cooldowns and time. Emotional and semantic memory layers, broad personal motivation, ageing, external world-event adapters and Unity integration remain future work.
+
+The reproducible discovery benchmark runs on CI at 100, 500 and 1,000 NPCs. Results are host-specific. No Android readiness or population-scale guarantee is implied.

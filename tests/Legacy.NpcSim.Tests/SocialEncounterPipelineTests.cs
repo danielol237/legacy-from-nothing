@@ -24,7 +24,8 @@ public class SocialEncounterPipelineTests
         Assert.NotNull(wary.CurrentSocialOpportunity);
         Assert.Equal(SocialActionKind.Decline, welcoming.Ai.LastSocialAction);
         Assert.Equal(SocialActionKind.MaintainDistance, wary.Ai.LastSocialAction);
-        Assert.Equal(0, welcoming.Relationships.Count);
+        Assert.Equal(SocialContactState.Rejected, welcoming.Ai.LastSocialContactState);
+        Assert.Single(welcoming.Memories.Memories, memory => memory.Id.StartsWith("encounter-", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -63,7 +64,7 @@ public class SocialEncounterPipelineTests
         world.Tick(0);
 
         Assert.Equal(SocialActionKind.Interact, learner.Ai.LastSocialAction);
-        Assert.Contains(learner.Memories.Memories, memory => memory.Summary.StartsWith("Social encounter", StringComparison.Ordinal));
+        Assert.Contains(learner.Memories.Memories, memory => memory.Summary.Contains("social encounter", StringComparison.OrdinalIgnoreCase));
         Assert.True(learner.Relationships.TryGet(neighbour.StableId, out var relationship));
         Assert.True(relationship!.Familiarity > 0f);
     }
@@ -116,17 +117,14 @@ public class SocialEncounterPipelineTests
     {
         var first = Npc(0, 0);
         var second = Npc(1, 0);
-        MakeOpen(first);
-        MakeOpen(second);
-        first.Personality.Agreeableness = 0f;
-        second.Personality.Agreeableness = 0f;
-        Remember(first, second, 0.15f, MemoryProvenance.Experienced, "weak-positive", repetitions: 1,
-            emotional: 0.2f, relevance: 0.8f, consequence: 0.2f);
-        Remember(second, first, 0.15f, MemoryProvenance.Experienced, "weak-positive", repetitions: 1,
-            emotional: 0.2f, relevance: 0.8f, consequence: 0.2f);
+        first.Personality.Neuroticism = 1f;
+        Remember(first, second, 1f, MemoryProvenance.Experienced, "positive-history", repetitions: 1,
+            emotional: 0.2f, relevance: 0.2f, consequence: 0.2f);
+        Remember(second, first, -1f, MemoryProvenance.Experienced, "negative-history");
         var world = WorldWith(first, second);
         world.Tick(0);
-        Assert.Equal(SocialActionKind.Interact, first.Ai.LastSocialAction);
+        Assert.Equal(SocialContactState.Rejected, first.Ai.LastSocialContactState);
+        Assert.Contains(first.Memories.Memories, memory => memory.Valence < -0.2f);
 
         world.Tick(150);
 

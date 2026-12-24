@@ -5,21 +5,24 @@ using Legacy.NpcSim.Memory;
 
 namespace Legacy.NpcSim.Social;
 
-/// <summary>Turns appraisals into world-state changes and closes the experience loop.</summary>
+/// <summary>Executes a bounded visible social response after AI appraisal.</summary>
 public sealed class SocialActionSystem : ISocialSystem
 {
     private const float InteractionDistance = 2.5f;
-    private const float ApproachStep = 1f;
-    private long _nextEncounter;
+    private const float MovementUnitsPerRealSecond = 1f;
+    private const double MaxVisibleMovementSecondsPerUpdate = 0.8d;
     private readonly HashSet<NpcRecord> _processedThisTick = new();
     private readonly Dictionary<string, NpcRecord> _byId = new(StringComparer.Ordinal);
     public int Order => 40;
 
     public void Update(World world, double realDeltaSeconds)
     {
+        if (world.IsOfflineAdvance) return;
         _byId.Clear();
         foreach (var npc in world.Npcs) _byId[npc.StableId] = npc;
         _processedThisTick.Clear();
+        double movementSeconds = Math.Clamp(realDeltaSeconds, 0d, MaxVisibleMovementSecondsPerUpdate);
+        float movementDistance = (float)(movementSeconds * MovementUnitsPerRealSecond);
         double nowSimHours = world.Clock.GameTimeSeconds / 3600d;
 
         foreach (var npc in world.Npcs)
@@ -30,102 +33,124 @@ public sealed class SocialActionSystem : ISocialSystem
             {
                 npc.Ai.LastSocialAction = SocialActionKind.None;
                 npc.Ai.LastSocialActionTargetId = null;
+                npc.Ai.LastSocialContactState = SocialContactState.None;
                 continue;
             }
 
             npc.Ai.LastSocialActionTargetId = context.TargetId;
+            if (!CanInitiate(npc, nowSimHours))
+            {
+                SetAction(npc, SocialActionKind.ObserveNearby);
+                continue;
+            }
+
             switch (decision.Response)
             {
                 case SocialResponse.Avoid:
-                    MoveAway(npc, other);
+                    MoveAway(npc, other, movementDistance);
+                    npc.Ai.LastSocialContactState = SocialContactState.Withdrawn;
                     SetAction(npc, SocialActionKind.MaintainDistance);
                     break;
                 case SocialResponse.Observe:
+                    npc.Ai.LastSocialContactState = SocialContactState.Ignored;
                     SetAction(npc, SocialActionKind.ObserveNearby);
                     break;
                 case SocialResponse.Engage:
-                    if (Vector2.DistanceSquared(npc.Position, other.Position) > InteractionDistance * InteractionDistance)
+                    float distanceSquared = Vector2.DistanceSquared(npc.Position, other.Position);
+                    if (distanceSquared > InteractionDistance * InteractionDistance)
                     {
-                        MoveToward(npc, other);
+                        MoveToward(npc, other, movementDistance);
+                        npc.Ai.LastSocialContactState = SocialContactState.Initiated;
                         SetAction(npc, SocialActionKind.Approach);
-                    }
-                    else if (other.Ai.LastSocialDecision?.Response == SocialResponse.Engage
-                             && other.CurrentSocialOpportunity?.TargetId == npc.StableId
-                             && CanInteract(npc, nowSimHours) && CanInteract(other, nowSimHours))
-                    {
-                        if (string.CompareOrdinal(npc.StableId, other.StableId) < 0)
-                        {
-                            CompleteEncounter(npc, other, nowSimHours);
-                            _processedThisTick.Add(npc);
-                            _processedThisTick.Add(other);
-                        }
-                        else
-                            SetAction(npc, SocialActionKind.Interact);
                     }
                     else
                     {
-                        SetAction(npc, other.Ai.LastSocialDecision?.Response == SocialResponse.Avoid
-                            ? SocialActionKind.Decline : SocialActionKind.ObserveNearby);
+                        OfferContact(npc, other, nowSimHours);
+                        _processedThisTick.Add(npc);
+                        _processedThisTick.Add(other);
                     }
                     break;
             }
         }
     }
 
-    private void CompleteEncounter(NpcRecord first, NpcRecord second, double nowSimHours)
+    private void OfferContact(NpcRecord initiator, NpcRecord receiver, double nowSimHours)
     {
-        string encounterId = (++_nextEncounter).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        ApplyPerspective(first, second, nowSimHours, encounterId);
-        ApplyPerspective(second, first, nowSimHours, encounterId);
-        first.Ai.LastSocialActionTargetId = second.StableId;
-        second.Ai.LastSocialActionTargetId = first.StableId;
-        SetAction(first, SocialActionKind.Interact);
-        SetAction(second, SocialActionKind.Interact);
-        first.SociallyAvailable = true;
-        second.SociallyAvailable = true;
-        first.SocialInteractionReadyAtSimHours = nowSimHours + 1d;
-        second.SocialInteractionReadyAtSimHours = nowSimHours + 1d;
+        var receiverContext = new SocialDecisionContext("public_encounter", initiator.StableId, receiver.LocationId);
+        receiver.Relationships.TryGet(initiator.StableId, out var relationship);
+        var response = MemoryAwareSocialDecision.Decide(receiver.Memories, receiver.Personality,
+            receiverContext, nowSimHours, relationship).Response;
+        var outcome = SocialOutcomeInterpreter.Interpret(initiator, receiver, response);
+        string encounterId = nowSimHours.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
+            + "-" + initiator.StableId + "-" + receiver.StableId;
+        ApplyPerspective(initiator, receiver, outcome.InitiatorValence, outcome.InitiatorRespectSignal, 0f,
+            nowSimHours, encounterId, "initiator", outcome.Kind);
+        ApplyPerspective(receiver, initiator, outcome.ReceiverValence, outcome.ReceiverRespectSignal,
+            outcome.ReceiverDependenceSignal, nowSimHours, encounterId, "receiver", outcome.Kind);
+
+        initiator.Ai.LastSocialContactState = response switch
+        {
+            SocialResponse.Engage => SocialContactState.Accepted,
+            SocialResponse.Observe => SocialContactState.Hesitated,
+            _ => SocialContactState.Rejected
+        };
+        receiver.Ai.LastSocialContactState = initiator.Ai.LastSocialContactState;
+        initiator.Ai.LastSocialIntent = outcome.Intent;
+        receiver.Ai.LastSocialIntent = outcome.Intent;
+        initiator.Ai.LastSocialOutcome = outcome.Kind;
+        receiver.Ai.LastSocialOutcome = outcome.Kind;
+        initiator.Ai.LastSocialAction = response == SocialResponse.Avoid ? SocialActionKind.Decline : SocialActionKind.Interact;
+        receiver.Ai.LastSocialAction = response switch
+        {
+            SocialResponse.Engage => SocialActionKind.Interact,
+            SocialResponse.Observe => SocialActionKind.ObserveNearby,
+            _ => SocialActionKind.MaintainDistance
+        };
+        initiator.Ai.SocialActionCount++;
+        receiver.Ai.SocialActionCount++;
+        initiator.SocialInteractionReadyAtSimHours = nowSimHours + (response == SocialResponse.Observe ? 0.25d : 1d);
+        receiver.SocialInteractionReadyAtSimHours = nowSimHours + (response == SocialResponse.Observe ? 0.25d : 1d);
     }
 
-    private static void ApplyPerspective(NpcRecord self, NpcRecord other, double nowSimHours, string encounterId)
+    private static void ApplyPerspective(NpcRecord self, NpcRecord other, float valence, float respectSignal,
+        float dependenceSignal, double nowSimHours, string encounterId, string role, SocialOutcomeKind outcomeKind)
     {
-        string otherId = other.StableId;
-        var relationship = self.Relationships.GetOrCreate(otherId);
-        float valence = Math.Clamp(
-            0.60f * (other.Personality.Agreeableness - 0.5f) * 2f
-          + 0.25f * (self.Personality.Agreeableness - 0.5f) * 2f
-          + 0.15f * (relationship.Respect - 0.5f) * 2f,
-            -1f, 1f);
-        relationship.ApplyInteraction(valence, other);
+        var relationship = self.Relationships.GetOrCreate(other.StableId);
+        relationship.ApplyInteraction(valence, respectSignal, dependenceSignal, nowSimHours, other);
         self.Memories.Add(new EpisodicMemory(
-            $"encounter-{encounterId}-{self.StableId}",
-            $"Social encounter with {otherId}",
+            $"encounter-{encounterId}-{role}-{self.StableId}",
+            $"{role} {outcomeKind} social encounter with {other.StableId}",
             MemoryProvenance.Experienced,
             nowSimHours,
             MathF.Abs(valence),
-            0.65f,
+            Math.Clamp(0.45f + self.Personality.Neuroticism * 0.2f, 0f, 1f),
             repetitionCount: 1,
             consequenceMagnitude: MathF.Abs(valence),
             situationTag: "public_encounter",
-            targetId: otherId,
+            targetId: other.StableId,
             locationId: self.LocationId,
             valence: valence,
             confidence: 1f), nowSimHours);
+        self.Habits.Observe("social-visit", self.LocationId, valence, nowSimHours);
     }
 
-    private static bool CanInteract(NpcRecord npc, double nowSimHours) =>
+    private static bool CanInitiate(NpcRecord npc, double nowSimHours) =>
         npc.SociallyAvailable && nowSimHours >= npc.SocialInteractionReadyAtSimHours;
 
-    private static void MoveToward(NpcRecord npc, NpcRecord other)
+    private static void MoveToward(NpcRecord npc, NpcRecord other, float maxDistance)
     {
         Vector2 direction = other.Position - npc.Position;
-        if (direction.LengthSquared() > 0f) npc.Position += Vector2.Normalize(direction) * ApproachStep;
+        float length = direction.Length();
+        if (length <= InteractionDistance || length <= 0f) return;
+        float step = MathF.Min(maxDistance, length - InteractionDistance);
+        npc.Position += direction / length * step;
     }
 
-    private static void MoveAway(NpcRecord npc, NpcRecord other)
+    private static void MoveAway(NpcRecord npc, NpcRecord other, float maxDistance)
     {
         Vector2 direction = npc.Position - other.Position;
-        if (direction.LengthSquared() > 0f) npc.Position += Vector2.Normalize(direction) * ApproachStep;
+        float length = direction.Length();
+        if (length > 0f) npc.Position += direction / length * MathF.Min(maxDistance, 15f);
     }
 
     private static void SetAction(NpcRecord npc, SocialActionKind action)

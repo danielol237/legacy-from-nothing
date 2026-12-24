@@ -21,12 +21,14 @@ public sealed class NpcRecord
     public AI.AiComponent Ai { get; set; } = new AI.AiComponent();
     public Memory.EpisodicMemoryStore Memories { get; } = new(64);
     public AI.SocialDecisionContext? CurrentSocialOpportunity { get; set; }
+    public List<AI.SocialDecisionContext> SocialOpportunities { get; } = new();
     public Vector2 Position { get; set; }
     public string LocationId { get; set; } = "public-space";
     public string CurrentActivity { get; set; } = "idle";
     public bool SociallyAvailable { get; set; } = true;
     public double SocialInteractionReadyAtSimHours { get; set; }
     public SocialRelationshipStore Relationships { get; } = new();
+    public Habits.HabitStore Habits { get; } = new();
     public SimulationTier Tier { get; set; } = SimulationTier.Full;
 
     public NpcRecord(Identity.NpcIdentity identity)

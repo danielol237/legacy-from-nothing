@@ -6,7 +6,7 @@ namespace Legacy.NpcSim.Persistence;
 /// <summary>Top-level save document. Versioned for migration.</summary>
 public sealed class SaveDocument
 {
-    public int Version { get; set; } = 3; // Incremented for Stage 3A
+    public int Version { get; set; } = 4;
     public double GameTimeSeconds { get; set; }
     public double RealTimeSeconds { get; set; }
     public List<SavedNpc> Npcs { get; set; } = new();
@@ -71,6 +71,62 @@ public sealed class SavedNpc
     public List<SavedPlanAction> CurrentPlan { get; set; } = new();
     public int PlanIndex { get; set; }
     public bool PlanFailed { get; set; }
+
+    public float PositionX { get; set; }
+    public float PositionY { get; set; }
+    public string LocationId { get; set; } = "public-space";
+    public string CurrentActivity { get; set; } = "idle";
+    public bool SociallyAvailable { get; set; } = true;
+    public double SocialInteractionReadyAtSimHours { get; set; }
+    public int LastSocialContactState { get; set; }
+    public long SocialActionCount { get; set; }
+    public int? LastSocialIntent { get; set; }
+    public int? LastSocialOutcome { get; set; }
+    public List<SavedMemory> Memories { get; set; } = new();
+    public List<SavedRelationship> Relationships { get; set; } = new();
+    public List<SavedHabit> Habits { get; set; } = new();
+}
+
+public sealed class SavedMemory
+{
+    public string Id { get; set; } = string.Empty;
+    public string Summary { get; set; } = string.Empty;
+    public int Provenance { get; set; }
+    public double OccurredAtSimHours { get; set; }
+    public float EmotionalIntensity { get; set; }
+    public float PersonalRelevance { get; set; }
+    public int RepetitionCount { get; set; } = 1;
+    public float ConsequenceMagnitude { get; set; }
+    public bool Protected { get; set; }
+    public string SituationTag { get; set; } = string.Empty;
+    public string? TargetId { get; set; }
+    public string? LocationId { get; set; }
+    public float Valence { get; set; }
+    public float Confidence { get; set; } = 1f;
+}
+
+public sealed class SavedRelationship
+{
+    public string TargetId { get; set; } = string.Empty;
+    public float Trust { get; set; } = 0.5f;
+    public float Familiarity { get; set; }
+    public float Affection { get; set; }
+    public float Respect { get; set; } = 0.5f;
+    public float Resentment { get; set; }
+    public float Admiration { get; set; }
+    public float Dependence { get; set; }
+    public float Rivalry { get; set; }
+    public double LastInteractionSimHours { get; set; }
+    public int MeaningfulInteractionCount { get; set; }
+}
+
+public sealed class SavedHabit
+{
+    public string Action { get; set; } = string.Empty;
+    public string Context { get; set; } = string.Empty;
+    public float Strength { get; set; }
+    public int Reinforcements { get; set; }
+    public double LastUpdatedSimHours { get; set; }
 }
 
 public sealed class SavedScheduleBlock

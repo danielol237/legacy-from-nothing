@@ -4,6 +4,8 @@ using System.IO;
 using System.Text.Json;
 using Legacy.NpcSim.Core;
 using Legacy.NpcSim.Schedule;
+using Legacy.NpcSim.Memory;
+using Legacy.NpcSim.AI;
 
 namespace Legacy.NpcSim.Persistence;
 
@@ -26,7 +28,7 @@ public sealed class LoadResult
 /// <summary>Version-aware JSON save/load with atomic writes and safe recovery.</summary>
 public static class SaveLoadService
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -157,19 +159,39 @@ public static class SaveLoadService
                 migrated = true;
             }
 
+            if (doc.Version == 3)
+            {
+                doc = MigrateV3ToV4(doc);
+                migrated = true;
+            }
+
             // null-safety
             doc.Npcs ??= new();
             doc.Regions ??= new();
+            double currentSimHours = doc.RealTimeSeconds / 150d;
+            if (!double.IsFinite(doc.RealTimeSeconds) || doc.RealTimeSeconds < 0d
+                || !double.IsFinite(doc.GameTimeSeconds) || doc.GameTimeSeconds < 0d)
+            { status = LoadStatus.InvalidDocument; return null; }
 
             // validate NPCs
-            var seen = new HashSet<string>();
+            var seen = new HashSet<NpcId>();
             foreach (var n in doc.Npcs)
             {
                 if (n is null) { status = LoadStatus.InvalidDocument; return null; }
-                if (string.IsNullOrWhiteSpace(n.Id) || !NpcId.TryParse(n.Id, out _))
+                if (string.IsNullOrWhiteSpace(n.Id) || !NpcId.TryParse(n.Id, out var parsedId))
                 { status = LoadStatus.InvalidDocument; return null; }
-                if (!seen.Add(n.Id)) { status = LoadStatus.InvalidDocument; return null; }
+                if (!seen.Add(parsedId)) { status = LoadStatus.InvalidDocument; return null; }
                 if (!Enum.IsDefined(typeof(Core.SimulationTier), n.Tier))
+                { status = LoadStatus.InvalidDocument; return null; }
+                n.Memories ??= new(); n.Relationships ??= new(); n.Habits ??= new();
+                if (!float.IsFinite(n.PositionX) || !float.IsFinite(n.PositionY)
+                    || string.IsNullOrWhiteSpace(n.LocationId) || string.IsNullOrWhiteSpace(n.CurrentActivity)
+                    || !double.IsFinite(n.SocialInteractionReadyAtSimHours) || n.SocialInteractionReadyAtSimHours < 0d
+                    || !Enum.IsDefined(typeof(SocialContactState), n.LastSocialContactState) || n.SocialActionCount < 0
+                    || n.LastSocialIntent is { } intent && !Enum.IsDefined(typeof(SocialIntent), intent)
+                    || n.LastSocialOutcome is { } outcome && !Enum.IsDefined(typeof(SocialOutcomeKind), outcome)
+                    || !Unit(n.Openness) || !Unit(n.Conscientiousness) || !Unit(n.Extraversion)
+                    || !Unit(n.Agreeableness) || !Unit(n.Neuroticism))
                 { status = LoadStatus.InvalidDocument; return null; }
 
                 // Validate need values
@@ -234,6 +256,47 @@ public static class SaveLoadService
                 if (n.PlanIndex < 0 || (n.CurrentPlan is not null && n.PlanIndex > n.CurrentPlan.Count)) { status = LoadStatus.InvalidDocument; return null; }
             }
 
+            var knownIds = new HashSet<string>(doc.Npcs.Select(n => NpcId.TryParse(n.Id, out var id) ? id.ToString() : string.Empty), StringComparer.Ordinal);
+            foreach (var n in doc.Npcs)
+            {
+                var memoryIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var memory in n.Memories)
+                {
+                    if (memory is null || string.IsNullOrWhiteSpace(memory.Id) || !memoryIds.Add(memory.Id)
+                        || string.IsNullOrWhiteSpace(memory.Summary) || !Enum.IsDefined(typeof(MemoryProvenance), memory.Provenance)
+                        || !double.IsFinite(memory.OccurredAtSimHours) || memory.OccurredAtSimHours < 0d
+                        || memory.OccurredAtSimHours > currentSimHours + 0.01d
+                        || memory.RepetitionCount < 1 || !Unit(memory.EmotionalIntensity) || !Unit(memory.PersonalRelevance)
+                        || !Unit(memory.ConsequenceMagnitude) || !Unit(memory.Confidence)
+                        || !float.IsFinite(memory.Valence) || memory.Valence < -1f || memory.Valence > 1f
+                        || memory.TargetId is not null && !HasNpcReference(memory.TargetId, knownIds))
+                    { status = LoadStatus.InvalidDocument; return null; }
+                }
+                var relationIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var relation in n.Relationships)
+                {
+                    if (relation is null || string.IsNullOrWhiteSpace(relation.TargetId)
+                        || SameNpcId(relation.TargetId, n.Id) || !HasNpcReference(relation.TargetId, knownIds)
+                        || !relationIds.Add(NpcId.TryParse(relation.TargetId, out var targetId) ? targetId.ToString() : relation.TargetId)
+                        || !Unit(relation.Trust) || !Unit(relation.Familiarity) || !Unit(relation.Affection)
+                        || !Unit(relation.Respect) || !Unit(relation.Resentment) || !Unit(relation.Admiration)
+                        || !Unit(relation.Dependence) || !Unit(relation.Rivalry)
+                        || !double.IsFinite(relation.LastInteractionSimHours) || relation.LastInteractionSimHours < 0d
+                        || relation.LastInteractionSimHours > currentSimHours + 0.01d
+                        || relation.MeaningfulInteractionCount < 0)
+                    { status = LoadStatus.InvalidDocument; return null; }
+                }
+                var habitKeys = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var habit in n.Habits)
+                {
+                    if (habit is null || string.IsNullOrWhiteSpace(habit.Action) || string.IsNullOrWhiteSpace(habit.Context)
+                        || !Unit(habit.Strength) || habit.Reinforcements < 0 || !double.IsFinite(habit.LastUpdatedSimHours)
+                        || habit.LastUpdatedSimHours < 0d || habit.LastUpdatedSimHours > currentSimHours + 0.01d
+                        || !habitKeys.Add(habit.Action + "\u001f" + habit.Context))
+                    { status = LoadStatus.InvalidDocument; return null; }
+                }
+            }
+
             status = LoadStatus.Success;
 
             // Persist a migrated document atomically so repeated loads of the same
@@ -257,6 +320,12 @@ public static class SaveLoadService
             return null;
         }
     }
+
+    private static bool Unit(float value) => float.IsFinite(value) && value >= 0f && value <= 1f;
+    private static bool HasNpcReference(string? value, HashSet<string> knownIds) =>
+        NpcId.TryParse(value, out var id) && knownIds.Contains(id.ToString());
+    private static bool SameNpcId(string left, string right) =>
+        NpcId.TryParse(left, out var leftId) && NpcId.TryParse(right, out var rightId) && leftId == rightId;
 
     private static SaveDocument MigrateV1ToV2(SaveDocument v1)
     {
@@ -360,6 +429,23 @@ public static class SaveLoadService
             NextEventSequence = 0
         };
 
+        return v3;
+    }
+
+    private static SaveDocument MigrateV3ToV4(SaveDocument v3)
+    {
+        v3.Version = 4;
+        if (v3.RealTimeSeconds == 0d && v3.GameTimeSeconds > 0d)
+            v3.RealTimeSeconds = v3.GameTimeSeconds / Core.WorldClock.GameSecondsPerRealSecond;
+        v3.Npcs ??= new();
+        foreach (var npc in v3.Npcs)
+        {
+            npc.Memories ??= new();
+            npc.Relationships ??= new();
+            npc.Habits ??= new();
+            npc.LocationId ??= "public-space";
+            npc.CurrentActivity ??= "idle";
+        }
         return v3;
     }
 }

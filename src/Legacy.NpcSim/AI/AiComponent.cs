@@ -5,6 +5,7 @@ using Legacy.NpcSim.Core;
 using Legacy.NpcSim.Needs;
 using Legacy.NpcSim.Persistence;
 using Legacy.NpcSim.Schedule;
+using Legacy.NpcSim.Social;
 
 namespace Legacy.NpcSim.AI;
 
@@ -21,6 +22,9 @@ public sealed class AiComponent
     public SocialActionKind LastSocialAction { get; set; }
     public string? LastSocialActionTargetId { get; set; }
     public long SocialActionCount { get; set; }
+    public SocialContactState LastSocialContactState { get; set; }
+    public SocialIntent? LastSocialIntent { get; set; }
+    public SocialOutcomeKind? LastSocialOutcome { get; set; }
 
     public bool HasPlan => PlanIndex < CurrentPlan.Count;
 

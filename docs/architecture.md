@@ -13,9 +13,27 @@ Four distinct layers, each owned by `Memory/` but with separate stores and updat
 
 The episodic layer stores immutable provenance and experience factors, plus optional situation, target, location and valence context. `MemorySalience` combines emotional intensity, personal relevance, repetition, recency and consequences. `EpisodicMemoryStore` provides per-NPC hot storage, salience-ordered recall and soft-cap eviction that protects explicitly marked memories.
 
-`AI/MemoryAwareSocialDecision` is the first consumer. It matches memories to a current person/place/situation, decays confidence over simulation time, weights evidence by provenance and combines the result with personality to produce an `Avoid`, `Observe` or `Engage` response. Experienced events are treated as known experience, inferred and sufficiently confident told events as beliefs, and uncertain told or misremembered events as suspicions. `AiSystem` refreshes this response when the opportunity changes, memory contents change or one simulation hour passes. It does not yet feed a relationship store or persist these new fields through save/load.
+`AI/MemoryAwareSocialDecision` is the first consumer. It matches memories to a current person/place/situation, decays confidence over simulation time, weights evidence by provenance and combines the result with personality to produce an `Avoid`, `Observe` or `Engage` response. Experienced events are treated as known experience, inferred and sufficiently confident told events as beliefs, and uncertain told or misremembered events as suspicions. `AiSystem` refreshes this response when the opportunity changes, memory contents change or one simulation hour passes.
 
-Emotional, semantic and relationship memory layers, memory consolidation, social propagation and relationship development remain unimplemented. The table above is the intended architecture, not a claim that all four layers are present.
+Emotional, semantic and memory consolidation remain unimplemented. Directional relationships, social encounter outcomes and social-memory persistence now have a first vertical slice. The table above remains intended architecture, not a claim that all four memory layers are present.
+
+## Social encounters, habits and persistence
+
+`SocialEncounterSystem` refreshes an engine-independent spatial hash every five real seconds and retains up to eight local candidates per NPC. Same-location and availability checks happen before candidate ranking. Prior target memories and relationship familiarity can outweigh a small distance advantage. Introverted NPCs with satisfied social needs can choose solitude. Empty cells are discarded after refresh so travel does not grow the index indefinitely.
+
+`AiSystem` appraises the selected candidate. `SocialActionSystem` can initiate contact independently. The receiver appraises the initiator from their own memories and personality, and can accept, hesitate with a brief acknowledgement, or reject. `SocialOutcomeInterpreter` derives distinct participant valences from intent, response, personality and needs. Those interpretations produce separate episodic memories and directional relationship updates. Support offers can strengthen dependence when a recipient has an unmet purpose need. Greetings alone do not imply dependence.
+
+Visible approach and withdrawal use a rate of one world unit per real second, capped at 0.8 seconds of visible movement per `World.Tick` call. The cap bounds catch-up for a large elapsed input. The world clock still advances the complete elapsed input at 24 in-game hours per real hour. `World.AdvanceOffline` sends the full elapsed interval once to time-based systems and suppresses visible social movement, so offline progression does not replay presentation steps.
+
+`HabitStore` records contextual action tendencies. Rewarded encounters reinforce a social-visit tendency at the current location, negative outcomes weaken an existing tendency, and unreinforced tendencies decay with a 30-day simulation half-life. Tendencies can influence candidate ranking and are not obligations or schedules.
+
+Save format version 4 captures identity/personality, current needs and schedule state, position/location/activity, social cooldowns, episodic memories with provenance/confidence, directional relationship dimensions, habits and simulation time. References to other NPCs are validated against the save roster. Versions 1 through 3 migrate to version 4. Unity types remain outside the persistence DTOs.
+
+The benchmark project measures spatial discovery at 100, 500 and 1,000 NPCs, including elapsed time per tick, thread allocations, retained heap delta, process working set and retained cell count. These are reproducible measurements for the benchmark host, not Android performance claims.
+
+## Boundary with the wider game
+
+The wider game design describes Resonance Combat as a proposed signature mechanic built around ability combinations, environmental influence, counterplay, defensive reactions, chaining and tactical positioning. That combat model belongs to the game combat systems. This NPC engine does not replace it with NPC utility scoring or duplicate combat resolution. The engine can later consume authoritative combat and institution outcomes as world events, then form individual memories and responses through its existing event and persistence boundaries.
 
 ## Memory Provenance
 
