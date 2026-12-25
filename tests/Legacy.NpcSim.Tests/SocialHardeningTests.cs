@@ -232,7 +232,7 @@ public sealed class SocialHardeningTests
         try
         {
             File.WriteAllText(path, "{\"Version\":3,\"RealTimeSeconds\":0,\"GameTimeSeconds\":0,\"Npcs\":[],\"Regions\":[]}");
-            var result = SaveLoadService.TryLoad(path);
+            var result = SaveLoadService.TryLoad(path, out _);
             Assert.True(result.IsSuccess);
             Assert.Equal(SaveLoadService.CurrentVersion, result.Document!.Version);
             Assert.Empty(result.Document.Npcs);
