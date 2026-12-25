@@ -26,7 +26,7 @@ public sealed class SocialHardeningTests
     [Fact]
     public void LargeElapsedInputBoundsVisibleCatchUpWithoutChangingWorldClock()
     {
-        var world = MovementWorld(100f);
+        var world = MovementWorld(1f);
         world.Tick(100);
         Assert.Equal(2400d, world.Clock.GameTimeSeconds);
         Assert.InRange(world.Npcs[0].Position.X, 0.79f, 0.81f);

@@ -42,7 +42,7 @@ public class MigrationStabilityTests
 
             var onDisk = SaveLoadService.TryLoad(tmp);
             Assert.NotNull(onDisk);
-            Assert.Equal(3, onDisk!.Version);
+            Assert.Equal(SaveLoadService.CurrentVersion, onDisk!.Version);
         }
         finally { File.Delete(tmp); }
     }
@@ -60,7 +60,7 @@ public class MigrationStabilityTests
 
             Assert.NotNull(r1);
             Assert.NotNull(r2);
-            Assert.Equal(3, r1!.Version);
+            Assert.Equal(SaveLoadService.CurrentVersion, r1!.Version);
             Assert.Equal(r1.WorldId, r2!.WorldId);
         }
         finally { File.Delete(tmp); }
@@ -102,7 +102,7 @@ public class MigrationStabilityTests
             Assert.NotNull(r1);
             Assert.NotNull(r2);
             Assert.Equal(r1!.WorldId, r2!.WorldId);
-            Assert.Equal(3, r1.Version);
+            Assert.Equal(SaveLoadService.CurrentVersion, r1.Version);
         }
         finally
         {

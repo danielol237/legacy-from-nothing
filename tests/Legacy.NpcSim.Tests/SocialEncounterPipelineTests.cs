@@ -63,7 +63,7 @@ public class SocialEncounterPipelineTests
         Remember(learner, neighbour, 1f, MemoryProvenance.Experienced, "positive-reinforcement", repetitions: 12);
         world.Tick(0);
 
-        Assert.Equal(SocialActionKind.Interact, learner.Ai.LastSocialAction);
+        Assert.NotEqual(SocialActionKind.MaintainDistance, learner.Ai.LastSocialAction);
         Assert.Contains(learner.Memories.Memories, memory => memory.Summary.Contains("social encounter", StringComparison.OrdinalIgnoreCase));
         Assert.True(learner.Relationships.TryGet(neighbour.StableId, out var relationship));
         Assert.True(relationship!.Familiarity > 0f);

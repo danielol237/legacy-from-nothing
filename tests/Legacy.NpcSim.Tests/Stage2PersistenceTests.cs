@@ -185,7 +185,7 @@ public class Stage2PersistenceTests
             File.WriteAllText(tmp, v1Json);
             var loaded = SaveLoadService.TryLoad(tmp);
             Assert.NotNull(loaded);
-            Assert.Equal(3, loaded!.Version);
+            Assert.Equal(SaveLoadService.CurrentVersion, loaded!.Version);
             Assert.Single(loaded.Npcs);
             var npc = loaded.Npcs[0];
             Assert.Equal(0.5f, npc.Hunger, 3);
