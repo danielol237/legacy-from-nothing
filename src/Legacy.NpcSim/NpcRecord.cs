@@ -20,6 +20,8 @@ public sealed class NpcRecord
     public Schedule.NpcSchedule Schedule { get; set; } = new();
     public AI.AiComponent Ai { get; set; } = new AI.AiComponent();
     public Memory.EpisodicMemoryStore Memories { get; } = new(64);
+    public Memory.EmotionalMemoryStore EmotionalMemories { get; } = new(100);
+    public Memory.SemanticMemoryStore SemanticMemories { get; } = new(100);
     public AI.SocialDecisionContext? CurrentSocialOpportunity { get; set; }
     public List<AI.SocialDecisionContext> SocialOpportunities { get; } = new();
     public Vector2 Position { get; set; }

@@ -117,7 +117,7 @@ public sealed class SocialActionSystem : ISocialSystem
     {
         var relationship = self.Relationships.GetOrCreate(other.StableId);
         relationship.ApplyInteraction(valence, respectSignal, dependenceSignal, nowSimHours, other);
-        self.Memories.Add(new EpisodicMemory(
+        var memory = new EpisodicMemory(
             $"encounter-{encounterId}-{role}-{self.StableId}",
             $"{role} {outcomeKind} social encounter with {other.StableId}",
             MemoryProvenance.Experienced,
@@ -130,7 +130,17 @@ public sealed class SocialActionSystem : ISocialSystem
             targetId: other.StableId,
             locationId: self.LocationId,
             valence: valence,
-            confidence: 1f), nowSimHours);
+            confidence: 1f);
+        self.Memories.Add(memory, nowSimHours);
+        // Social contact is an immediate lived experience; consolidation will revisit it
+        // later for repeated evidence and bounded semantic generalization.
+        var emotion = valence <= -0.45f ? (self.Personality.Neuroticism >= 0.55f ? EmotionType.Fear : EmotionType.Resentment)
+            : valence >= 0.45f ? EmotionType.Trust : EmotionType.Grief;
+        self.EmotionalMemories.AddOrUpdate(new EmotionalTrace($"emotion:{emotion}:{other.StableId}", emotion,
+            MathF.Abs(valence), valence, nowSimHours, valence < 0f ? 336d : 1008d,
+            subjectId: other.StableId, locationId: self.LocationId, eventId: memory.Id, provenance: MemoryProvenance.Experienced), nowSimHours);
+        self.SemanticMemories.ObserveEvidence("is trustworthy", other.StableId,
+            "public_encounter", 1f, valence >= 0f, 1f, MemoryProvenance.Experienced, memory.Id, nowSimHours);
         self.Habits.Observe("social-visit", self.LocationId, valence, nowSimHours);
     }
 

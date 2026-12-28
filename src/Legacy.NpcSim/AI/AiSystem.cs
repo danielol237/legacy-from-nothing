@@ -28,7 +28,8 @@ public sealed class AiSystem : IWorldSystem
                 if (contextChanged || memoriesChanged || nowSimHours - npc.Ai.LastSocialEvaluationSimHours >= 1d)
                 {
                     var relationship = npc.Relationships.TryGet(socialContext.TargetId ?? string.Empty, out var found) ? found : null;
-                    npc.Ai.LastSocialDecision = MemoryAwareSocialDecision.Decide(npc.Memories, npc.Personality, socialContext, nowSimHours, relationship);
+                    npc.Ai.LastSocialDecision = MemoryAwareSocialDecision.Decide(npc.Memories, npc.Personality, socialContext, nowSimHours,
+                        relationship, npc.EmotionalMemories, npc.SemanticMemories);
                     npc.Ai.LastSocialContext = socialContext;
                     npc.Ai.LastSocialEvaluationSimHours = nowSimHours;
                     npc.Ai.LastSocialMemoryRevision = npc.Memories.Revision;

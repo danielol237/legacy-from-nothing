@@ -6,7 +6,7 @@ namespace Legacy.NpcSim.Persistence;
 /// <summary>Top-level save document. Versioned for migration.</summary>
 public sealed class SaveDocument
 {
-    public int Version { get; set; } = 4;
+    public int Version { get; set; } = 5;
     public double GameTimeSeconds { get; set; }
     public double RealTimeSeconds { get; set; }
     public List<SavedNpc> Npcs { get; set; } = new();
@@ -85,6 +85,8 @@ public sealed class SavedNpc
     public List<SavedMemory> Memories { get; set; } = new();
     public List<SavedRelationship> Relationships { get; set; } = new();
     public List<SavedHabit> Habits { get; set; } = new();
+    public List<SavedEmotionalTrace> EmotionalMemories { get; set; } = new();
+    public List<SavedSemanticBelief> SemanticBeliefs { get; set; } = new();
 }
 
 public sealed class SavedMemory
@@ -127,6 +129,39 @@ public sealed class SavedHabit
     public float Strength { get; set; }
     public int Reinforcements { get; set; }
     public double LastUpdatedSimHours { get; set; }
+}
+
+public sealed class SavedEmotionalTrace
+{
+    public string Id { get; set; } = string.Empty;
+    public int Emotion { get; set; }
+    public string? SubjectId { get; set; }
+    public string? LocationId { get; set; }
+    public string? EventId { get; set; }
+    public float Intensity { get; set; }
+    public float Valence { get; set; }
+    public double CreatedAtSimHours { get; set; }
+    public double LastTriggeredAtSimHours { get; set; }
+    public double HalfLifeHours { get; set; } = 168d;
+    public bool Protected { get; set; }
+    public int Provenance { get; set; }
+}
+
+public sealed class SavedSemanticBelief
+{
+    public string Id { get; set; } = string.Empty;
+    public string Proposition { get; set; } = string.Empty;
+    public string? SubjectId { get; set; }
+    public string? Context { get; set; }
+    public float Valence { get; set; }
+    public float Confidence { get; set; }
+    public int Provenance { get; set; }
+    public int SupportingEvidenceCount { get; set; }
+    public int ContradictingEvidenceCount { get; set; }
+    public double CreatedAtSimHours { get; set; }
+    public double LastUpdatedAtSimHours { get; set; }
+    public bool Protected { get; set; }
+    public List<string> EvidenceIds { get; set; } = new();
 }
 
 public sealed class SavedScheduleBlock

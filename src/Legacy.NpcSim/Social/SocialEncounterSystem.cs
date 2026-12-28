@@ -59,7 +59,7 @@ public sealed class SocialEncounterSystem : ISocialSystem
                     npc.Relationships.TryGet(otherId, out var relationship);
                     var context = new SocialDecisionContext("public_encounter", otherId, npc.LocationId);
                     var response = AI.MemoryAwareSocialDecision.Decide(npc.Memories, npc.Personality, context,
-                        nowHours, relationship).Response;
+                        nowHours, relationship, npc.EmotionalMemories, npc.SemanticMemories).Response;
                     float familiarity = relationship?.Familiarity ?? 0f;
                     float habit = npc.Habits.GetStrength("social-visit", other.LocationId, nowHours);
                     float preference = familiarity * 0.55f + habit * 0.15f

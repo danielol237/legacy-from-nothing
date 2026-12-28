@@ -127,6 +127,23 @@ public sealed class SaveLoadOrchestrator : ISaveLoad
                 saved.Habits.Add(new SavedHabit { Action = habit.Action, Context = habit.Context,
                     Strength = habit.Strength, Reinforcements = habit.Reinforcements,
                     LastUpdatedSimHours = habit.LastUpdatedSimHours });
+            foreach (var trace in npc.EmotionalMemories.Traces)
+                saved.EmotionalMemories.Add(new SavedEmotionalTrace
+                {
+                    Id = trace.Id, Emotion = (int)trace.Emotion, SubjectId = trace.SubjectId, LocationId = trace.LocationId,
+                    EventId = trace.EventId, Intensity = trace.Intensity, Valence = trace.Valence,
+                    CreatedAtSimHours = trace.CreatedAtSimHours, LastTriggeredAtSimHours = trace.LastTriggeredAtSimHours,
+                    HalfLifeHours = trace.HalfLifeHours, Protected = trace.Protected, Provenance = (int)trace.Provenance
+                });
+            foreach (var belief in npc.SemanticMemories.Beliefs)
+                saved.SemanticBeliefs.Add(new SavedSemanticBelief
+                {
+                    Id = belief.Id, Proposition = belief.Proposition, SubjectId = belief.SubjectId, Context = belief.Context,
+                    Valence = belief.Valence, Confidence = belief.Confidence, Provenance = (int)belief.Provenance,
+                    SupportingEvidenceCount = belief.SupportingEvidenceCount, ContradictingEvidenceCount = belief.ContradictingEvidenceCount,
+                    CreatedAtSimHours = belief.CreatedAtSimHours, LastUpdatedAtSimHours = belief.LastUpdatedAtSimHours,
+                    Protected = belief.Protected, EvidenceIds = belief.EvidenceIds.ToList()
+                });
 
             // Daily routine
             foreach (var block in npc.Schedule.DailyRoutine)
@@ -251,6 +268,17 @@ public sealed class SaveLoadOrchestrator : ISaveLoad
             foreach (var habit in saved.Habits)
                 npc.Habits.Restore(habit.Action, habit.Context, habit.Strength, habit.Reinforcements,
                     habit.LastUpdatedSimHours);
+            npc.EmotionalMemories.Clear();
+            foreach (var trace in saved.EmotionalMemories)
+                npc.EmotionalMemories.Restore(new EmotionalTrace(trace.Id, (EmotionType)trace.Emotion, trace.Intensity, trace.Valence,
+                    trace.CreatedAtSimHours, trace.HalfLifeHours, trace.Protected, trace.SubjectId, trace.LocationId, trace.EventId,
+                    (MemoryProvenance)trace.Provenance, trace.LastTriggeredAtSimHours), document.GameTimeSeconds / 3600d);
+            npc.SemanticMemories.Clear();
+            foreach (var belief in saved.SemanticBeliefs)
+                npc.SemanticMemories.Restore(new SemanticBelief(belief.Id, belief.Proposition, belief.SubjectId, belief.Context,
+                    belief.Valence, belief.Confidence, (MemoryProvenance)belief.Provenance, belief.CreatedAtSimHours,
+                    belief.Protected, belief.SupportingEvidenceCount, belief.ContradictingEvidenceCount, belief.EvidenceIds,
+                    belief.LastUpdatedAtSimHours), document.GameTimeSeconds / 3600d);
 
             // Restore all seven needs
             npc.Needs.Get(NeedType.Hunger).Value = saved.Hunger;

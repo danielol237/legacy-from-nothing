@@ -29,7 +29,7 @@ public sealed class LoadResult
 /// <summary>Version-aware JSON save/load with atomic writes and safe recovery.</summary>
 public static class SaveLoadService
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -166,6 +166,12 @@ public static class SaveLoadService
                 migrated = true;
             }
 
+            if (doc.Version == 4)
+            {
+                doc = MigrateV4ToV5(doc);
+                migrated = true;
+            }
+
             // null-safety
             doc.Npcs ??= new();
             doc.Regions ??= new();
@@ -185,6 +191,7 @@ public static class SaveLoadService
                 if (!Enum.IsDefined(typeof(Core.SimulationTier), n.Tier))
                 { status = LoadStatus.InvalidDocument; return null; }
                 n.Memories ??= new(); n.Relationships ??= new(); n.Habits ??= new();
+                n.EmotionalMemories ??= new(); n.SemanticBeliefs ??= new();
                 if (!float.IsFinite(n.PositionX) || !float.IsFinite(n.PositionY)
                     || string.IsNullOrWhiteSpace(n.LocationId) || string.IsNullOrWhiteSpace(n.CurrentActivity)
                     || !double.IsFinite(n.SocialInteractionReadyAtSimHours) || n.SocialInteractionReadyAtSimHours < 0d
@@ -294,6 +301,34 @@ public static class SaveLoadService
                         || !Unit(habit.Strength) || habit.Reinforcements < 0 || !double.IsFinite(habit.LastUpdatedSimHours)
                         || habit.LastUpdatedSimHours < 0d || habit.LastUpdatedSimHours > currentSimHours + 0.01d
                         || !habitKeys.Add(habit.Action + "\u001f" + habit.Context))
+                    { status = LoadStatus.InvalidDocument; return null; }
+                }
+                var traceIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var trace in n.EmotionalMemories)
+                {
+                    if (trace is null || string.IsNullOrWhiteSpace(trace.Id) || !traceIds.Add(trace.Id)
+                        || !Enum.IsDefined(typeof(EmotionType), trace.Emotion) || !Enum.IsDefined(typeof(MemoryProvenance), trace.Provenance)
+                        || !Unit(trace.Intensity) || !float.IsFinite(trace.Valence) || trace.Valence < -1f || trace.Valence > 1f
+                        || !double.IsFinite(trace.CreatedAtSimHours) || trace.CreatedAtSimHours < 0d
+                        || !double.IsFinite(trace.LastTriggeredAtSimHours) || trace.LastTriggeredAtSimHours < trace.CreatedAtSimHours
+                        || !double.IsFinite(trace.HalfLifeHours) || trace.HalfLifeHours <= 0d
+                        || trace.CreatedAtSimHours > currentSimHours + 0.01d || trace.LastTriggeredAtSimHours > currentSimHours + 0.01d
+                        || trace.SubjectId is not null && !HasNpcReference(trace.SubjectId, knownIds)
+                        || trace.EventId is not null && string.IsNullOrWhiteSpace(trace.EventId))
+                    { status = LoadStatus.InvalidDocument; return null; }
+                }
+                var beliefIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var belief in n.SemanticBeliefs)
+                {
+                    if (belief is null || string.IsNullOrWhiteSpace(belief.Id) || !beliefIds.Add(belief.Id)
+                        || string.IsNullOrWhiteSpace(belief.Proposition) || !Enum.IsDefined(typeof(MemoryProvenance), belief.Provenance)
+                        || !Unit(belief.Confidence) || !float.IsFinite(belief.Valence) || belief.Valence < -1f || belief.Valence > 1f
+                        || belief.SupportingEvidenceCount < 0 || belief.ContradictingEvidenceCount < 0
+                        || !double.IsFinite(belief.CreatedAtSimHours) || belief.CreatedAtSimHours < 0d
+                        || !double.IsFinite(belief.LastUpdatedAtSimHours) || belief.LastUpdatedAtSimHours < belief.CreatedAtSimHours
+                        || belief.CreatedAtSimHours > currentSimHours + 0.01d || belief.LastUpdatedAtSimHours > currentSimHours + 0.01d
+                        || belief.SubjectId is not null && !HasNpcReference(belief.SubjectId, knownIds)
+                        || belief.EvidenceIds is null || belief.EvidenceIds.Count > 8 || belief.EvidenceIds.Any(string.IsNullOrWhiteSpace))
                     { status = LoadStatus.InvalidDocument; return null; }
                 }
             }
@@ -448,5 +483,17 @@ public static class SaveLoadService
             npc.CurrentActivity ??= "idle";
         }
         return v3;
+    }
+
+    private static SaveDocument MigrateV4ToV5(SaveDocument v4)
+    {
+        v4.Version = 5;
+        v4.Npcs ??= new();
+        foreach (var npc in v4.Npcs)
+        {
+            npc.EmotionalMemories ??= new();
+            npc.SemanticBeliefs ??= new();
+        }
+        return v4;
     }
 }

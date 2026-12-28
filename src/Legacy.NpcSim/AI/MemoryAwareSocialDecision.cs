@@ -28,7 +28,9 @@ public static class MemoryAwareSocialDecision
         NpcPersonality personality,
         SocialDecisionContext context,
         double nowSimHours,
-        RelationshipDimensions? relationship = null)
+        RelationshipDimensions? relationship = null,
+        EmotionalMemoryStore? emotionalMemories = null,
+        SemanticMemoryStore? semanticMemories = null)
     {
         ArgumentNullException.ThrowIfNull(memories);
         ArgumentNullException.ThrowIfNull(personality);
@@ -63,6 +65,8 @@ public static class MemoryAwareSocialDecision
         float evidenceStrength = (float)Math.Min(1d, totalWeight);
         float rememberedValence = totalWeight == 0d ? 0f : (float)(weightedValence / totalWeight);
         float rememberedRisk = totalWeight == 0d ? 0f : (float)Math.Min(1d, negativeWeight / totalWeight);
+        float emotionalAppraisal = emotionalMemories?.GetAppraisal(context.TargetId, context.LocationId, null, nowSimHours) ?? 0f;
+        float semanticAppraisal = semanticMemories?.GetAppraisal(context.TargetId, context.LocationId, context.SituationTag, nowSimHours) ?? 0f;
 
         // Personality supplies a starting disposition. Retrieved experience can outweigh it,
         // so a trait changes the default without fixing the NPC's response permanently.
@@ -79,6 +83,8 @@ public static class MemoryAwareSocialDecision
                       - relationship.Resentment * 0.12f
                       - relationship.Rivalry * 0.04f;
         float appraisal = baseline + rememberedValence * evidenceStrength * 0.72f
+                        + emotionalAppraisal * 0.35f
+                        + semanticAppraisal * 0.25f
                         - personality.Neuroticism * rememberedRisk * evidenceStrength * 0.38f;
 
         SocialResponse response = appraisal <= -0.20f
