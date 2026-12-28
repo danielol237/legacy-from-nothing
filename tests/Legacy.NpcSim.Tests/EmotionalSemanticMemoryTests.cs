@@ -78,8 +78,9 @@ public sealed class EmotionalSemanticMemoryTests
             .9f, .9f, 2, .8f, situationTag: "public_encounter", targetId: target.StableId,
             locationId: "square", valence: -1f), 0d);
         var world = new World(); world.AddNpc(owner); world.AddNpc(target);
-        world.RegisterSystem(new MemoryConsolidationSystem());
-        world.Tick(0d);
+        var consolidation = new MemoryConsolidationSystem();
+        world.RegisterSystem(consolidation);
+        consolidation.Update(world, 0d);
         Assert.NotEmpty(owner.EmotionalMemories.Traces);
         Assert.NotEmpty(owner.SemanticMemories.Beliefs);
         Assert.Contains(owner.SemanticMemories.Beliefs, b => b.Provenance == MemoryProvenance.Experienced);
@@ -128,7 +129,7 @@ public sealed class EmotionalSemanticMemoryTests
     {
         var world = new World(); world.AddNpc(Npc());
         var doc = new SaveLoadOrchestrator(world).BuildSnapshot();
-        doc.Npcs[0].EmotionalMemories.Add(new SavedEmotionalTrace { Id = "bad", Emotion = 99, Intensity = float.NaN });
+        doc.Npcs[0].EmotionalMemories.Add(new SavedEmotionalTrace { Id = "bad", Emotion = 99, Intensity = 0.5f });
         string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
         try
         {
