@@ -9,13 +9,15 @@ Four distinct layers, each owned by `Memory/` but with separate stores and updat
 3. **Semantic** — generalized facts and beliefs ("the bridge is unsafe", "wolves hunt at night"). Derived from episodic + inference; can be wrong.
 4. **Relationship** — per-other-NPC bond state (affinity, obligation, rivalry, kinship). Persists across distance.
 
-### Implementation status at Stage 3A baseline
+### Implementation status at Stage 3B
 
 The episodic layer stores immutable provenance and experience factors, plus optional situation, target, location and valence context. `MemorySalience` combines emotional intensity, personal relevance, repetition, recency and consequences. `EpisodicMemoryStore` provides per-NPC hot storage, salience-ordered recall and soft-cap eviction that protects explicitly marked memories.
 
 `AI/MemoryAwareSocialDecision` is the first consumer. It matches memories to a current person/place/situation, decays confidence over simulation time, weights evidence by provenance and combines the result with personality to produce an `Avoid`, `Observe` or `Engage` response. Experienced events are treated as known experience, inferred and sufficiently confident told events as beliefs, and uncertain told or misremembered events as suspicions. `AiSystem` refreshes this response when the opportunity changes, memory contents change or one simulation hour passes.
 
-Emotional, semantic and memory consolidation remain unimplemented. Directional relationships, social encounter outcomes and social-memory persistence now have a first vertical slice. The table above remains intended architecture, not a claim that all four memory layers are present.
+Stage 3B implements the emotional, semantic and consolidation layers. `EmotionalMemoryStore` keeps bounded affective traces with exponential simulation-time decay, re-triggering, salience-based capacity handling and protected entries. `SemanticMemoryStore` keeps bounded propositions with confidence, supporting and contradicting evidence counts, provenance, up to eight evidence references and confidence decay. Contradictory evidence remains inspectable even when it drives confidence to zero, then becomes eligible for pruning on a later decay pass.
+
+`MemoryConsolidationSystem` deterministically examines at most 16 salient episodic memories per eligible NPC update. Target memories become emotional traces and revisable beliefs such as `is trustworthy`; location memories become `is safe and beneficial`. Distant and dormant NPCs are skipped. Social actions write episodic, emotional, semantic and habit state immediately, while arbitrary episodic experiences are consolidated when the system is registered with `World`.
 
 ## Social encounters, habits and persistence
 
@@ -27,7 +29,7 @@ Visible approach and withdrawal use a rate of one world unit per real second, ca
 
 `HabitStore` records contextual action tendencies. Rewarded encounters reinforce a social-visit tendency at the current location, negative outcomes weaken an existing tendency, and unreinforced tendencies decay with a 30-day simulation half-life. Tendencies can influence candidate ranking and are not obligations or schedules.
 
-Save format version 4 captures identity/personality, current needs and schedule state, position/location/activity, social cooldowns, episodic memories with provenance/confidence, directional relationship dimensions, habits and simulation time. References to other NPCs are validated against the save roster. Versions 1 through 3 migrate to version 4. Unity types remain outside the persistence DTOs.
+Save format version 5 captures identity/personality, current needs and schedule state, position/location/activity, social cooldowns, episodic memories, emotional traces, semantic beliefs with evidence references, directional relationship dimensions, habits and simulation time. References to other NPCs and memory values are validated against the save roster and supported enum/range rules. Versions 1 through 4 migrate to version 5. Unity types remain outside the persistence DTOs.
 
 The benchmark project measures spatial discovery at 100, 500 and 1,000 NPCs, including elapsed time per tick, thread allocations, retained heap delta, process working set and retained cell count. These are reproducible measurements for the benchmark host, not Android performance claims.
 
