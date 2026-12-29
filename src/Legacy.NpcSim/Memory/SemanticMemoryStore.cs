@@ -53,7 +53,11 @@ public sealed class SemanticMemoryStore
     {
         foreach (var belief in _beliefs) belief.Decay(nowSimHours);
         int before = _beliefs.Count;
-        _beliefs.RemoveAll(b => !b.Protected && b.Confidence < pruneBelow);
+        // Keep newly observed evidence available for explanation even when a
+        // contradiction drives confidence to zero. It becomes eligible for
+        // pruning on a later decay pass if it remains weak.
+        _beliefs.RemoveAll(b => !b.Protected && b.Confidence < pruneBelow
+            && b.LastUpdatedAtSimHours < nowSimHours);
         if (before != _beliefs.Count) Revision++;
     }
 
